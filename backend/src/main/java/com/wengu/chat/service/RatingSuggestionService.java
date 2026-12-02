@@ -91,13 +91,14 @@ public class RatingSuggestionService {
         }
 
         StudyMaterial material = knowledgePointService.studyMaterial(userId, session.getKpId());
-        // 源码知识点（#90）用源码的评分 prompt：核心要点和细节分开、带上源码，复习时 EASY 的标准不同（决策 048）。
-        // 这次之前有过学习会话就是复习：同一个知识点上一次学完评了分，start 才会新建会话
+        // 源码知识点（#90）用源码的评分 prompt：核心要点和细节分开、带上源码（决策 048）。
+        // 两种 prompt 的 EASY 都分第一次学习和复习（#148）。这次之前有过学习会话就是复习：
+        // 同一个知识点上一次学完评了分，start 才会新建会话
         boolean code = material.code() != null;
+        boolean review = !sessions.earlierStudySessions(session, 1).isEmpty();
         String input = code
-                ? CodeChatPrompt.ratingInput(material, !sessions.earlierStudySessions(session, 1).isEmpty(),
-                sessions.messages(sessionId))
-                : RatingPrompt.input(material, sessions.messages(sessionId));
+                ? CodeChatPrompt.ratingInput(material, review, sessions.messages(sessionId))
+                : RatingPrompt.input(material, review, sessions.messages(sessionId));
         LlmResult<RatingSuggestionResult> result = callModel(sessionId, code ? codeSystemPrompt : systemPrompt, input);
         RatingSuggestionResult content = result.content();
 

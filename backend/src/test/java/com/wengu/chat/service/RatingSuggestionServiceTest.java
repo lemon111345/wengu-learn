@@ -189,14 +189,33 @@ class RatingSuggestionServiceTest {
         assertThat(again).isEqualTo(first);
         ArgumentCaptor<String> input = ArgumentCaptor.forClass(String.class);
         verify(llmService, times(1)).call(anyString(), input.capture(), eq(RatingSuggestionResult.class), eq(0.2));
-        // 输入：知识点、要点和去掉标记的对话
-        assertThat(input.getValue()).startsWith("知识点：什么是 volatile？\n类型：CONCEPT（原子概念）\n要点：可见性；禁止重排序；不保证原子性")
+        // 输入：知识点、第一次学习还是复习、要点和去掉标记的对话
+        assertThat(input.getValue()).startsWith("知识点：什么是 volatile？\n类型：CONCEPT（原子概念）\n这次是：第一次学习\n"
+                        + "要点：可见性；禁止重排序；不保证原子性")
                 .contains("【学生】\nvolatile 保证可见性，不保证原子性\n\n【老师】\n参考答法……")
                 .doesNotContain(Marker.END.text());
         RatingSuggestion saved = suggestionMapper.selectById(sessionId);
-        assertThat(saved.getPromptVersion()).isEqualTo("v3");
+        assertThat(saved.getPromptVersion()).isEqualTo("v5");
         assertThat(saved.getModel()).isEqualTo("test-model");
         assertThat(suggestionService.suggestedRating(sessionId)).isEqualTo(Rating.HARD);
+    }
+
+    @Test
+    void 之前学过的是复习_用普通评分prompt() {
+        long first = session(SessionType.STUDY, true);
+        long second = session(SessionType.STUDY, true);
+        modelReturns(new RatingSuggestionResult("依据", List.of(), Rating.GOOD, List.of()));
+
+        // 先评后一次也一样：看的是这次之前有没有学习会话，不是调用的先后
+        suggestionService.suggest(USER_ID, second);
+        suggestionService.suggest(USER_ID, first);
+
+        ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> input = ArgumentCaptor.forClass(String.class);
+        verify(llmService, times(2)).call(system.capture(), input.capture(), eq(RatingSuggestionResult.class), any());
+        assertThat(system.getAllValues()).containsOnly(RatingPrompt.system());
+        assertThat(input.getAllValues().get(0)).contains("\n这次是：复习\n");
+        assertThat(input.getAllValues().get(1)).contains("\n这次是：第一次学习\n");
     }
 
     @Test

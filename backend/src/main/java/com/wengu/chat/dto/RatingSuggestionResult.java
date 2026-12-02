@@ -5,7 +5,7 @@ import com.wengu.review.fsrs.Rating;
 import java.util.List;
 
 /**
- * 模型给出的评分建议，字段名即 JSON 中的字段名，含义见 prompts/rating-suggestion-v3.md。
+ * 模型给出的评分建议，字段名即 JSON 中的字段名，含义见 prompts/rating-suggestion-v5.md。
  * <p>
  * Spring AI 生成的 JSON Schema 按字段名字母顺序排列，模型也按这个顺序输出：判断依据 analysis 排在 rating 前面，
  * 模型先写依据、再给结论（决策 008）。组件也按这个顺序声明。从 #14 的实验代码移到正式代码时，评分改用 FSRS 的 Rating。

@@ -113,7 +113,7 @@ public class DbRerateExperiment {
         System.out.println("完成，结果在 " + out.toAbsolutePath().normalize());
     }
 
-    /** 和线上 RatingPrompt.input 相同的格式；review 不为 null 时多一行（v4） */
+    /** 和线上 RatingPrompt.input 相同的格式（v5 上线后线上也带“这次是”这一行）；review 为 null 时不带，即当时 v3 的格式 */
     static String input(Session s, Boolean review) {
         String type = KnowledgePointType.valueOf(s.type()).name() + "（" + KnowledgePointType.valueOf(s.type()).label() + "）";
         String dialogue = s.messages().stream()
