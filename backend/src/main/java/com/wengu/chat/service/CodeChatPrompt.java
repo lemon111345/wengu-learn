@@ -27,6 +27,12 @@ final class CodeChatPrompt {
 
     private static final String PROMPT_PATH = "prompts/code-learning-chat-v5.md";
 
+    /**
+     * 学生回答的上限，第 7 次回答后要求完整作答，第 8 次后要求收尾。源码题按要点逐点走，
+     * 没有跟着普通知识点改成面试版（#149），保留原来的 8 次
+     */
+    static final int MAX_ANSWERS = 8;
+
     /** 复习按要点顺序走，没掌握的点讲到时才重点问；不能沿用普通学习对话的“开场优先围绕其中一点” */
     static final String WEAK_POINTS_HEADING = "上次没掌握的（讲到它所在的那一点时重点问，不要提前问）：";
 

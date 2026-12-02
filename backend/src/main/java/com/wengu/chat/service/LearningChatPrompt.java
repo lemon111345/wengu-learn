@@ -25,17 +25,20 @@ import java.util.stream.Collectors;
  */
 final class LearningChatPrompt {
 
-    /** v4：新增“复习”流程，复习时第一条消息带上以前的学习情况（#21，决策 035） */
-    static final String VERSION = "v4";
+    /**
+     * v5：面试版流程（#149）：摸底、讲到一段面试回答的长度、一个检验问题、完整作答，约 3 次回答；延伸内容留给接着问。
+     * v4 新增了“复习”流程（#21，决策 035）
+     */
+    static final String VERSION = "v5";
 
     /** 模型的随机性：讲解要有些变化，和 #14 实验一致 */
     static final double TEMPERATURE = 0.7;
 
     /**
-     * 学生回答的上限：第 7 次回答后要求完整作答，第 8 次后要求收尾（决策 008 第 3 条）。
-     * 这是防止老师追问停不下来的保险，不限制学生；学生想继续用“接着问”。
+     * 学生回答的上限：第 3 次回答后要求完整作答，第 4 次后要求收尾（#149，之前是 8 次，决策 008 第 3 条）。
+     * 这是防止老师追问停不下来的保险，不限制学生；学生想继续用“接着问”。源码知识点另有上限，见 CodeChatPrompt
      */
-    static final int MAX_ANSWERS = 8;
+    static final int MAX_ANSWERS = 4;
 
     static final String RESTATE_NOTE = "（只剩最后一轮：请停止讲解和追问，让学生完整回答原题。）";
     static final String MAX_ANSWERS_NOTE = "（已达到最大轮数，请直接收尾。）";
@@ -188,13 +191,14 @@ final class LearningChatPrompt {
     /**
      * 第 answers 次回答要附的轮数提示：倒数第二次要求完整作答，最后一次要求收尾，其他时候没有。
      *
-     * @param answers 包括这一次在内，学生已回答的次数
+     * @param answers    包括这一次在内，学生已回答的次数
+     * @param maxAnswers 回答的上限：普通知识点是 {@link #MAX_ANSWERS}，源码知识点是 CodeChatPrompt.MAX_ANSWERS
      */
-    static String turnNote(int answers) {
-        if (answers >= MAX_ANSWERS) {
+    static String turnNote(int answers, int maxAnswers) {
+        if (answers >= maxAnswers) {
             return MAX_ANSWERS_NOTE;
         }
-        return answers == MAX_ANSWERS - 1 ? RESTATE_NOTE : null;
+        return answers == maxAnswers - 1 ? RESTATE_NOTE : null;
     }
 
     /**

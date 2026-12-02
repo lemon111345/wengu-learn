@@ -55,11 +55,16 @@ class LearningChatPromptTest {
     }
 
     @Test
-    void 第7次回答要求完整作答第8次要求收尾() {
-        assertThat(LearningChatPrompt.turnNote(6)).isNull();
-        assertThat(LearningChatPrompt.turnNote(7)).isEqualTo(LearningChatPrompt.RESTATE_NOTE);
-        assertThat(LearningChatPrompt.turnNote(8)).isEqualTo(LearningChatPrompt.MAX_ANSWERS_NOTE);
-        assertThat(LearningChatPrompt.turnNote(9)).isEqualTo(LearningChatPrompt.MAX_ANSWERS_NOTE);
+    void 倒数第二次回答要求完整作答最后一次要求收尾() {
+        // 普通知识点 4 次（#149）
+        assertThat(LearningChatPrompt.turnNote(2, 4)).isNull();
+        assertThat(LearningChatPrompt.turnNote(3, 4)).isEqualTo(LearningChatPrompt.RESTATE_NOTE);
+        assertThat(LearningChatPrompt.turnNote(4, 4)).isEqualTo(LearningChatPrompt.MAX_ANSWERS_NOTE);
+        assertThat(LearningChatPrompt.turnNote(5, 4)).isEqualTo(LearningChatPrompt.MAX_ANSWERS_NOTE);
+        // 源码知识点 8 次
+        assertThat(LearningChatPrompt.turnNote(6, 8)).isNull();
+        assertThat(LearningChatPrompt.turnNote(7, 8)).isEqualTo(LearningChatPrompt.RESTATE_NOTE);
+        assertThat(LearningChatPrompt.turnNote(8, 8)).isEqualTo(LearningChatPrompt.MAX_ANSWERS_NOTE);
     }
 
     @Test

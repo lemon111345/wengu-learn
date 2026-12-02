@@ -140,7 +140,7 @@ public class CodeChatRehearsal {
             teacherView.add(ChatTurn.assistant(reply));
             dialogue.add(ChatTurn.assistant(reply));
             restated |= reply.contains(Marker.RESTATE.text());
-            if (reply.contains(Marker.END.text()) || answers >= LearningChatPrompt.MAX_ANSWERS) {
+            if (reply.contains(Marker.END.text()) || answers >= CodeChatPrompt.MAX_ANSWERS) {
                 ended = reply.contains(Marker.END.text());
                 break;
             }
@@ -150,7 +150,7 @@ public class CodeChatRehearsal {
             studentView.add(ChatTurn.assistant(answer));
             dialogue.add(ChatTurn.user(answer));
             answers++;
-            String note = LearningChatPrompt.turnNote(answers);
+            String note = LearningChatPrompt.turnNote(answers, CodeChatPrompt.MAX_ANSWERS);
             teacherView.add(ChatTurn.user(note == null ? answer : answer + "\n\n" + note));
         }
 

@@ -180,7 +180,7 @@ public class CodeChatExperiment {
                 endedByModel = true;
                 break;
             }
-            if (answers >= LearningChatPrompt.MAX_ANSWERS) {
+            if (answers >= CodeChatPrompt.MAX_ANSWERS) {
                 break;
             }
             String answer = readAnswer();
@@ -188,7 +188,7 @@ public class CodeChatExperiment {
                 break;
             }
             answers++;
-            String note = LearningChatPrompt.turnNote(answers);
+            String note = LearningChatPrompt.turnNote(answers, CodeChatPrompt.MAX_ANSWERS);
             history.add(ChatTurn.user(note == null ? answer : answer + "\n\n" + note));
             dialogue.add(ChatTurn.user(answer));
         }

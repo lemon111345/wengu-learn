@@ -146,7 +146,7 @@ public class ReviewAngleExperiment {
             studentView.add(ChatTurn.assistant(answer));
             answers++;
             text.append("\n【学生】\n").append(answer).append("\n");
-            String note = LearningChatPrompt.turnNote(answers);
+            String note = LearningChatPrompt.turnNote(answers, LearningChatPrompt.MAX_ANSWERS);
             teacherView.add(ChatTurn.user(note == null ? answer : answer + "\n\n" + note));
             System.out.println("全程 " + material.title() + " 第 " + answers + " 次回答");
         }
