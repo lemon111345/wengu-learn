@@ -174,7 +174,11 @@ useShortcut('Enter', () => void next())
     />
 
     <section class="rating-panel">
-      <h2>这次学得怎么样？</h2>
+      <header class="panel-head">
+        <h2>这次学得怎么样？</h2>
+        <!-- 评分口径（#148）：用户和 AI 都偏严，第一次学讲完答出就给困难，复习会排得太密 -->
+        <p class="hint">第一次学，讲完能完整答出就是良好；简单留给本来就会的题</p>
+      </header>
       <div class="suggestion" aria-live="polite">
         <template v-if="suggestion">
           <p>
@@ -252,6 +256,12 @@ useShortcut('Enter', () => void next())
 
 h2 {
   font-size: 18px;
+}
+
+.panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .suggestion {
