@@ -138,7 +138,7 @@ frontend/src
 | user | 用户 | id、username（唯一，按数据库排序规则比较，不区分大小写）、password_hash（bcrypt，带 `{bcrypt}` 前缀，见决策 022） |
 | user_settings | 用户设置 | user_id、daily_new_limit（每天学几个，含复习，默认 5；列名沿用，见决策 016 的修订）、timezone（注册时取浏览器时区，读不到或不合法时用环境变量 WENGU_TIMEZONE）、day_start_hour（一天的分界，默认 4 点）、teacher_name（老师的称呼，默认“老师”，V14，见决策 042） |
 | source | 导入的学习材料 | id、user_id、type（QUESTION 题目清单 / DOCUMENT 讲解资料，#26；CODE 源码，#90，content 存文件清单、questions 为空，见决策 050；GAP 学习缺口，#31，评分页勾选的缺口，name 为“学习缺口：<原知识点标题>”，content 是缺口逐行拼起来，questions 是这些缺口，抽取后自动确认，见决策 053；截图识别出的文字和粘贴的原文一样处理，决策 044）、name、content（用户粘贴的原文，包括答案；上传的文件存提取出的文字）、questions（识别或整理出的题目 JSON，V2 添加，见决策 011、037） |
-| knowledge_point | 知识点（很少变） | id、user_id、type（知识点类型，见下文）、title（写成一个问题）、summary、status（ACTIVE / SUSPENDED）、sort_order（新知识按 sort_order、id 派发；确认草稿时接在已有知识点之后）、draft_item_id（来自哪个草稿条目，V6 添加，见决策 015）、deleted_at（软删除，为空表示没删）、merged_into（被合并时指向主知识点，同时写 deleted_at）（V11 添加，见决策 029） |
+| knowledge_point | 知识点（很少变） | id、user_id、type（知识点类型，见下文）、title（写成一个问题）、summary、status（ACTIVE / SUSPENDED / KNOWN，已会见决策 055）、sort_order（新知识按 sort_order、id 派发；确认草稿时接在已有知识点之后）、draft_item_id（来自哪个草稿条目，V6 添加，见决策 015）、deleted_at（软删除，为空表示没删）、merged_into（被合并时指向主知识点，同时写 deleted_at）（V11 添加，见决策 029） |
 | source_file | 源码导入的文件快照（#90） | id、user_id、source_id、path、content、chars、file_order；导入后不再修改，见决策 050 |
 | kp_source | 知识点与材料的多对多关联 | kp_id、source_id、user_id |
 | kp_code | 源码知识点特有的数据（#90） | kp_id（主键）、user_id、source_id、details（细节）、evidence（代码依据 JSON：[{file, symbol}]）、unverifiable（代码证明不了的问题 JSON）、prerequisites（前置概念 JSON：[{concept, explanation}]）；题库抽出的个人经历题没有这一行，见决策 050 |
@@ -181,7 +181,7 @@ frontend/src
 3. 今天已学的新知识数：review 查 review_log 中今天范围内、**is_first_review 为真**的记录条数。不能用 state_before 判断：新卡片的 state 也是“学习中”。
 4. 剩余新知识名额 = max(0, daily_new_limit − 今天占名额的知识点数)。daily_new_limit 是每天学习总量（含复习）；今天占名额的 = 第 2 步还没完成的到期复习 ∪ 今天范围内 review_log 的知识点 ∪ 第 6 步的学到一半的 ∪ 今天加入还没学的，按知识点去重。已完成的复习也要算，否则每完成一个复习，新学名额就会多出一个。到期复习全部列出，不截断，超过总量时新知识为 0（决策 016 的修订）。
 5. 新知识候选：review 查 card_state 中 last_review 为空的 kp_id。
-6. 过滤与排序：plan 把第 2、5 步的 kp_id 交给 knowledge，排除暂停的、删除的和只收录类型的知识点，按排序字段排序。新知识列表依次是（决策 052）：
+6. 过滤与排序：plan 把第 2、5 步的 kp_id 交给 knowledge，排除暂停的、已会的、删除的和只收录类型的知识点，按排序字段排序。新知识列表依次是（决策 052）：
    - 学到一半的：候选中有学习会话的（plan 向 chat 查询），按学习顺序。待学的一评分就不再是待学，所以有会话就是还没走完
    - 今天加入的：plan_pick 中今天学习日、仍在候选中的，按加入的先后
    - 计划派发的：其余候选按学习顺序取前“剩余名额”个
@@ -314,11 +314,12 @@ M0 用 30 道样本题验证，人工修改约 12%，达到验收标准；抽取
 知识库的筛选和“掌握”一列（ui.md 5.9），由 knowledge 的 `Mastery.of(type, status, card)` 按先后顺序判断，阈值写成常量，见 [决策 030](./decisions/030-知识库列表与详情.md)：
 
 1. 类型不参与调度 → 只收录（RECORD_ONLY）
-2. 暂停 → 暂停（SUSPENDED）
-3. 没有 card_state 或 last_review 为空 → 待学（NEW）
-4. 按 FSRS 稳定性分档，含下限、不含上限：≥ 21 天牢固（SOLID），7～21 天熟悉（FAMILIAR），2～7 天一般（FAIR），< 2 天生疏（SHAKY）
+2. 已会 → 已会（KNOWN，决策 055）
+3. 暂停 → 暂停（SUSPENDED）
+4. 没有 card_state 或 last_review 为空 → 待学（NEW）
+5. 按 FSRS 稳定性分档，含下限、不含上限：≥ 21 天牢固（SOLID），7～21 天熟悉（FAMILIAR），2～7 天一般（FAIR），< 2 天生疏（SHAKY）
 
-不按最近一次评分（太粗），也不按可提取率（每天都在变，标签会跳）。只有第 4 类有“下次复习”；按掌握程度或下次复习排序时，待学、暂停、只收录依次排在最后。
+不按最近一次评分（太粗），也不按可提取率（每天都在变，标签会跳）。只有第 5 类有“下次复习”；按掌握程度或下次复习排序时，待学、已会、暂停、只收录依次排在最后。
 
 **技能状态（M3，规划中，见[决策 049](./decisions/049-技能体系第一版.md)）**：技能页按状态统计每个技能的知识点，和上面的掌握程度并存，按先后顺序判断（只收录、删除、合并的不算）：
 
@@ -365,7 +366,7 @@ M0 用 30 道样本题验证，人工修改约 12%，达到验收标准；抽取
 | `GET /api/knowledge-points?mastery=&type=&sort=&direction=` | 知识库列表（#50） | mastery、type 各选一个，不传为全部；sort 为 ORDER（默认，学习顺序）/ MASTERY / NEXT_REVIEW；direction 为 ASC（默认）/ DESC | `{total, counts: {SOLID, FAMILIAR, FAIR, SHAKY, NEW, SUSPENDED, RECORD_ONLY}, items: [{id, title, type, mastery, nextReview: {date, days}}]}` | total 是全部没删除的知识点数；counts 只受类型筛选影响；items 两种筛选都生效。掌握程度见上文“掌握程度”。MASTERY 按稳定性（ASC 生疏在前），NEXT_REVIEW 按到期时间；两种下待学、暂停、只收录都依次排在最后，方向只影响学过的；ORDER 不分方向。nextReview 只有学过的才有，date 是学习日，days 为 1 是明天、≤ 0 是已经到期。不分页。参数不合法 400。见决策 030 |
 | `GET /api/knowledge-points/{id}` | 知识点详情（#50） | — | `{id, title, type, status, mastery, nextReview, summary, aiSummary, summaryEdited, reviews: [{date, firstReview, rating, ratingAi, mergedFrom, sessionId}], sources: [{sourceId, name, questionIds, files}]}` | aiSummary 是草稿条目中的 AI 原文（不是从草稿来的为 null），summaryEdited 是要点和它不同（忽略首尾空白）；reviews 最近的在前，包括并进来的知识点的（mergedFrom 为它的标题），sessionId 是那次学习的会话，没有时为 null（#82）；sources 来自 kp_source，题号来自自己和并进来的知识点的草稿条目，去重时补关联的材料没有题号。源码材料（#90）没有题号，files 是这个知识点和并进来的知识点依据的文件路径，去重后保持顺序；题目材料的 files 为 null。不存在、不属于当前用户、已删除或被合并 404。见决策 030 |
 | `PATCH /api/knowledge-points/{id}` | 编辑知识点（#25） | `{title?, type?, summary?}`，只改传了的字段 | — | 有改动时先存修改前的快照（kp_revision）；改成只收录的类型时保留 card_state，改成参与调度的类型时没有 card_state 的才初始化。标题或要点为空、标题超过 500 字 400；不存在、不属于当前用户或已删除 404。“恢复 AI 版本”也走这里。见决策 029 |
-| `POST /api/knowledge-points/suspend`、`/resume` | 暂停、恢复复习（#25） | `{ids}` | — | 只改 status，复习进度不动。批量：没有选择 400；有一个不存在、不属于当前用户或已删除时整批 404，都不执行 |
+| `POST /api/knowledge-points/suspend`、`/mark-known`、`/resume` | 暂停、标为已会（#150，决策 055）、恢复复习（#25） | `{ids}` | — | 只改 status，复习进度不动；暂停和已会互斥，恢复对两者都改回 ACTIVE。批量：没有选择 400；有一个不存在、不属于当前用户或已删除时整批 404，都不执行 |
 | `POST /api/knowledge-points/delete` | 删除（#25） | `{ids}` | — | 软删除，只写 deleted_at，状态、card_state、学习记录、来源都不动。批量规则同上 |
 | `POST /api/knowledge-points/restore` | 撤销删除（#25） | `{ids}` | — | 清空 deleted_at，删除前的状态和进度原样回来；后端不限时间。有一个没删除或是被合并的整批 404 |
 | `POST /api/knowledge-points/shuffle-pending` | 打乱待学的顺序（#77） | — | `{count}` | 待学的范围和知识库的“待学”一致（没学过、没暂停、没删除、参与调度）。按“来源资料 + 题号”分组（一个条目来自多道题时用最小的题号，找不到来源题的单独成组），只打乱组与组之间的顺序，组内先后不变；在这些知识点原来占用的 sort_order 之间重新分配，学过的不受影响。没有待学时 count 为 0。不能恢复 |
