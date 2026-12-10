@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 右侧详情（ui.md 5.9）：掌握程度和下次复习；标题、类型、技能（#140）、要点可编辑；学习记录、来源；
+// 右侧详情（ui.md 5.9）：掌握程度和下次复习；标题、类型、技能（#140）、主题（#157）、要点可编辑；学习记录、来源；
 // 保存修改、暂停或恢复复习、标为已会（#150）、删除。
 // 编辑先改在本地副本上，“保存修改”时一起提交。“恢复 AI 版本”只把原文填回编辑框，保存后才生效（决策 029）。
 // 删除由页面处理：批量删除也要撤销，两处共用一个撤销提示
@@ -24,7 +24,7 @@ import { masteryLabels, typeLabels } from '@/utils/labels'
 import MasteryDot from './MasteryDot.vue'
 import ReferenceAnswer from '@/views/history/ReferenceAnswer.vue'
 import { nextReviewText, pickResultText, sourceText, studyRecordText } from './format'
-import { extraSkillOptions, skillGroups, UNCLASSIFIED } from './skillOptions'
+import { extraSkillOptions, skillGroups, topicOptions, UNCLASSIFIED } from './skillOptions'
 
 /** graph：技能图谱，由页面取一次传进来；还没取到时技能下拉框只有项目经历和其他 */
 const props = defineProps<{ id: number; graph: SkillGraph | null }>()
@@ -38,11 +38,15 @@ const router = useRouter()
 const detail = ref<KnowledgePointDetail | null>(null)
 const loadError = ref<string | null>(null)
 const busy = ref(false)
-/** skill 为空字符串表示还没分：下拉框显示占位文字“还没分”，不能选成它 */
-const form = reactive<{ title: string; type: KnowledgePointType; skill: string; summary: string }>({
+/**
+ * skill、topic 为空字符串表示还没分：下拉框显示占位文字，不能选成它。
+ * 用户改了技能时 topic 也清空，保存后后台在新技能里重新选（决策 058）
+ */
+const form = reactive<{ title: string; type: KnowledgePointType; skill: string; topic: string; summary: string }>({
   title: '',
   type: 'CONCEPT',
   skill: '',
+  topic: '',
   summary: '',
 })
 
@@ -52,6 +56,26 @@ const skillOptionGroups = computed(() => (props.graph ? skillGroups(props.graph)
 /** 后端的技能换成下拉框的值 */
 function formSkill(d: KnowledgePointDetail) {
   return d.skill === UNCLASSIFIED ? '' : d.skill
+}
+
+/** 后端的主题换成下拉框的值；没有主题时也是空字符串，那时不显示这个字段 */
+function formTopic(d: KnowledgePointDetail) {
+  return d.topic === null || d.topic === UNCLASSIFIED ? '' : d.topic
+}
+
+/** 按表单里当前的技能取主题选项：改了技能，选项跟着换；不是官方技能时为 null，不显示主题 */
+const topicChoices = computed(() => topicOptions(props.graph, form.skill))
+/** 技能改过了，主题已清空：不选的话保存后自动选 */
+const topicPlaceholder = computed(() =>
+  detail.value && form.skill !== formSkill(detail.value) ? '保存后自动选' : '还没分',
+)
+
+/**
+ * 用户改了技能：原来的主题属于旧技能，清空。挂在下拉框的 change 上而不是 watch 技能字段，
+ * 不然加载详情给表单赋值时也会触发，刚取回来的主题就被清掉了
+ */
+function onSkillChange() {
+  form.topic = ''
 }
 
 // 快速切换知识点时，只用最后一次请求的结果
@@ -69,6 +93,7 @@ async function load() {
     form.title = result.title
     form.type = result.type
     form.skill = formSkill(result)
+    form.topic = formTopic(result)
     form.summary = result.summary
   } catch (e) {
     if (request === latestRequest) {
@@ -100,6 +125,7 @@ const dirty = computed(() => {
     (form.title.trim() !== d.title ||
       form.type !== d.type ||
       form.skill !== formSkill(d) ||
+      form.topic !== formTopic(d) ||
       form.summary.trim() !== d.summary.trim())
   )
 })
@@ -159,6 +185,8 @@ function save() {
   if (form.summary.trim() !== d.summary.trim()) changes.summary = form.summary
   // 只在改了时才传：后端把传了的技能记为用户改的（决策 057）
   if (form.skill !== formSkill(d) && form.skill !== '') changes.skill = form.skill
+  // 主题要属于改后的技能，所以改了技能时也要带上；没选主题就不传，后台在新技能里重新选（决策 058）
+  if (form.topic !== '' && (form.topic !== formTopic(d) || changes.skill !== undefined)) changes.topic = form.topic
   void run(() => updateKnowledgePoint(d.id, changes), '已保存', '没有保存成功，请重试')
 }
 
@@ -238,11 +266,19 @@ async function pick() {
 
       <div class="field">
         <label for="detail-skill">技能</label>
-        <el-select id="detail-skill" v-model="form.skill" placeholder="还没分">
+        <el-select id="detail-skill" v-model="form.skill" placeholder="还没分" @change="onSkillChange">
           <el-option-group v-for="group in skillOptionGroups" :key="group.label" :label="group.label">
             <el-option v-for="o in group.options" :key="o.value" :value="o.value" :label="o.label" />
           </el-option-group>
           <el-option v-for="o in extraSkillOptions" :key="o.value" :value="o.value" :label="o.label" />
+        </el-select>
+      </div>
+
+      <!-- 项目经历、其他、还没分技能的没有主题（ui.md 5.9） -->
+      <div v-if="topicChoices" class="field">
+        <label for="detail-topic">主题</label>
+        <el-select id="detail-topic" v-model="form.topic" :placeholder="topicPlaceholder">
+          <el-option v-for="o in topicChoices" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
       </div>
 
