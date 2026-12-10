@@ -1,0 +1,16 @@
+slug: netty
+name: Netty
+description: Netty 网络框架：线程模型、核心组件、编解码与粘包拆包。操作系统层面的 IO 多路复用归操作系统
+topics:
+  - slug: netty.overview
+    name: 总览
+    description: Netty 是什么、为什么不直接用 Java NIO、典型使用场景
+  - slug: netty.threading
+    name: 线程模型
+    description: Reactor 模型、EventLoop 与 EventLoopGroup、Boss 与 Worker
+  - slug: netty.components
+    name: 核心组件
+    description: Channel、Pipeline、Handler、ByteBuf、零拷贝
+  - slug: netty.codec
+    name: 编解码与粘包拆包
+    description: 粘包拆包的原因、常用解码器、心跳与空闲检测

@@ -1,0 +1,19 @@
+slug: scenarios
+name: 场景题
+description: 面试里的场景设计题：给一个业务场景，问怎么设计或怎么解决，如秒杀、限流、短链接、海量数据处理。单一技术点的原理题归对应的技能；线上故障排查归 JVM 和 Linux
+topics:
+  - slug: scenarios.overview
+    name: 总览
+    description: 场景题的答题思路：澄清需求、估算规模、给出方案、说明取舍
+  - slug: scenarios.high-concurrency
+    name: 高并发
+    description: 秒杀、限流、热点数据、扛住突发流量
+  - slug: scenarios.cache-consistency
+    name: 缓存与一致性设计
+    description: 缓存方案的设计、多个系统之间的数据一致
+  - slug: scenarios.big-data
+    name: 海量数据
+    description: Top K、去重、排序、在有限内存里处理海量数据
+  - slug: scenarios.systems
+    name: 常见系统
+    description: 短链接、排行榜、延迟任务、订单超时取消等常见系统的设计

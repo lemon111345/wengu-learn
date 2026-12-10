@@ -1,0 +1,19 @@
+slug: network
+name: 计算机网络
+description: 计算机网络：分层模型、HTTP 与 HTTPS、TCP 与 UDP、IP 与 DNS、常见的 Web 安全问题
+topics:
+  - slug: network.overview
+    name: 总览
+    description: OSI 与 TCP/IP 分层模型、从输入网址到页面显示的全过程
+  - slug: network.http
+    name: HTTP
+    description: 方法与状态码、报文、Cookie 与 Session、HTTP/1.1、HTTP/2、HTTP/3 的区别
+  - slug: network.https
+    name: HTTPS 与安全
+    description: TLS 握手、证书、对称与非对称加密、XSS、CSRF 等常见攻击
+  - slug: network.tcp
+    name: TCP 与 UDP
+    description: 三次握手与四次挥手、TIME_WAIT、可靠传输、流量控制与拥塞控制、TCP 与 UDP 的对比
+  - slug: network.ip-dns
+    name: IP 与 DNS
+    description: DNS 解析过程、IP 与 ARP、子网、NAT

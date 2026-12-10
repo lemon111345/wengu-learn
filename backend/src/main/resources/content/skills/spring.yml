@@ -1,0 +1,25 @@
+slug: spring
+name: Spring
+description: Spring 框架和 Spring Boot：IoC 容器与 Bean 生命周期、容器启动、AOP、声明式事务、Spring MVC、自动配置与启动流程。Spring Cloud 的组件归微服务
+topics:
+  - slug: spring.overview
+    name: 总览
+    description: Spring 的模块组成、用到了哪些设计模式、反射贯穿了哪些环节等横跨多个主题的问题
+  - slug: spring.ioc
+    name: IoC 与 Bean 生命周期
+    description: 依赖注入、BeanDefinition、单例 Bean 的创建过程、作用域、BeanPostProcessor、循环依赖与三级缓存
+  - slug: spring.container
+    name: 容器启动与事件
+    description: refresh 的步骤、事件与监听器、父子容器、BeanFactory 与 ApplicationContext、扩展点
+  - slug: spring.aop
+    name: AOP
+    description: AOP 的概念、JDK 动态代理与 CGLIB、通知的执行顺序、代理在什么时候创建
+  - slug: spring.transaction
+    name: 事务
+    description: 声明式事务的原理、传播行为、隔离级别的设置、事务失效的场景
+  - slug: spring.mvc
+    name: Spring MVC
+    description: 一个请求的处理流程、DispatcherServlet、拦截器与过滤器、参数绑定
+  - slug: spring.boot
+    name: Spring Boot
+    description: 核心特性、自动配置的原理、starter、启动流程、内嵌 Web 服务器怎么启动

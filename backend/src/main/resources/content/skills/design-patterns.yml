@@ -1,0 +1,16 @@
+slug: design-patterns
+name: 设计模式
+description: 设计原则和常用设计模式本身，以及它们在 JDK 中的例子。某个框架用到了哪些设计模式，归那个框架
+topics:
+  - slug: design-patterns.overview
+    name: 总览
+    description: 设计原则（SOLID 等）、模式的分类、在 JDK 中的应用
+  - slug: design-patterns.creational
+    name: 创建型
+    description: 单例的各种写法、工厂方法与抽象工厂、建造者
+  - slug: design-patterns.structural
+    name: 结构型
+    description: 代理、装饰器、适配器
+  - slug: design-patterns.behavioral
+    name: 行为型
+    description: 策略、模板方法、观察者、责任链

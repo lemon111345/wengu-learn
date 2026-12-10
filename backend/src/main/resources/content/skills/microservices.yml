@@ -1,0 +1,19 @@
+slug: microservices
+name: 微服务
+description: 微服务架构与 Spring Cloud、Dubbo 等组件：拆分、注册与配置、服务调用与网关、熔断限流、链路追踪
+topics:
+  - slug: microservices.overview
+    name: 总览
+    description: 单体与微服务、服务怎么拆
+  - slug: microservices.registry
+    name: 注册与配置
+    description: 注册中心、配置中心、Nacos、Eureka
+  - slug: microservices.rpc-gateway
+    name: 服务调用与网关
+    description: RPC 与 Dubbo、OpenFeign、API 网关
+  - slug: microservices.resilience
+    name: 容错
+    description: 熔断、降级、限流算法、Sentinel
+  - slug: microservices.observability
+    name: 链路追踪与监控
+    description: 链路追踪、日志与监控

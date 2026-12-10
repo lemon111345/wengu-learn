@@ -1,0 +1,19 @@
+slug: mq
+name: 消息队列
+description: 消息队列：用途与选型、可靠性（丢失、重复、顺序、积压）、Kafka、RocketMQ、RabbitMQ
+topics:
+  - slug: mq.overview
+    name: 总览
+    description: 解耦、异步、削峰，Kafka / RocketMQ / RabbitMQ 怎么选
+  - slug: mq.reliability
+    name: 可靠性与常见问题
+    description: 消息丢失、重复消费与幂等、顺序消息、消息积压
+  - slug: mq.kafka
+    name: Kafka
+    description: 架构、分区与副本、为什么快、消费者组与再平衡、Kafka 的事务
+  - slug: mq.rocketmq
+    name: RocketMQ
+    description: 架构、事务消息与回查、延迟消息
+  - slug: mq.rabbitmq
+    name: RabbitMQ
+    description: 交换机类型、确认机制、死信队列

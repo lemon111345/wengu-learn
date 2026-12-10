@@ -1,0 +1,22 @@
+slug: jvm
+name: JVM
+description: Java 虚拟机：内存区域、对象、垃圾回收与收集器、类加载、JVM 调优与线上问题排查（CPU 飙高、内存泄漏、频繁 Full GC 归这里）
+topics:
+  - slug: jvm.overview
+    name: 总览
+    description: JVM 的组成、一个类从源码到运行的过程、解释执行与 JIT
+  - slug: jvm.memory
+    name: 内存区域
+    description: 运行时数据区、对象的创建与内存布局、逃逸分析、OOM 的各种场景
+  - slug: jvm.gc
+    name: 垃圾回收
+    description: 引用计数与可达性分析、GC Roots、四种引用、回收算法、分代与对象晋升
+  - slug: jvm.collectors
+    name: 垃圾收集器
+    description: Serial、Parallel、CMS、G1、ZGC 的原理与对比、怎么选
+  - slug: jvm.class-loading
+    name: 类加载
+    description: 类加载的过程、类加载器、双亲委派模型与打破它的场景
+  - slug: jvm.tuning
+    name: 调优与排查
+    description: 常用 JVM 参数、jstack / jmap / jstat / Arthas、CPU 飙高、内存泄漏、频繁 Full GC 的排查

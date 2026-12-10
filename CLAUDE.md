@@ -22,6 +22,7 @@ com.wengu
 ├── source      资料导入与解析
 ├── knowledge   知识点
 ├── plan        每日计划
+├── skill       官方图谱和技能（只读，启动时读 YAML，决策 049、056）
 ├── review      评分与调度
 │   └── fsrs    FSRS 算法（纯 Java）
 ├── chat        学习会话与对话
@@ -36,9 +37,9 @@ com.wengu
 - **依赖方向单向，不允许循环依赖**。完整依赖关系（见 `docs/decisions/002-模块依赖边界.md`）：
   - plan → knowledge、review、user、chat（学习时长，决策 025；监听评分事件，决策 041；学到一半的题，决策 052）
   - chat → knowledge、llm、review、user（评分时换算学习日，决策 026）
-  - knowledge → source、llm、review、user（知识库显示学习日，决策 030）
+  - knowledge → source、llm、review、user（知识库显示学习日，决策 030）、skill（知识点归哪个技能，决策 049）
   - source → llm（切分题目要调用模型，见决策 011）
-  - review、llm、user 不依赖其他业务模块；所有模块都可以依赖 common
+  - review、llm、user、skill 不依赖其他业务模块；所有模块都可以依赖 common
   - review 只通过 kp_id 工作，绝不能依赖 knowledge
   - model_config 归 llm 管理；当前用户 id 通过 common 获取，不为此依赖 user
 - **review.fsrs 只放纯计算代码**：不加 Spring 注解、不访问数据库。输入当前状态和评分，输出新状态。必须有单元测试。

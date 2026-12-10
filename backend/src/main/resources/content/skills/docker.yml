@@ -1,0 +1,13 @@
+slug: docker
+name: Docker 与部署
+description: 容器与部署：Docker 的概念、镜像与 Dockerfile、Compose、Nginx 反向代理、Kubernetes 的基本概念
+topics:
+  - slug: docker.overview
+    name: 总览
+    description: 容器和虚拟机的区别、镜像和容器
+  - slug: docker.images
+    name: 镜像与 Dockerfile
+    description: 镜像分层、Dockerfile 的写法、多阶段构建
+  - slug: docker.deploy
+    name: 编排与部署
+    description: Docker Compose、网络与数据卷、Nginx 反向代理、Kubernetes 的基本概念

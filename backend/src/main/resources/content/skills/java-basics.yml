@@ -1,0 +1,25 @@
+slug: java-basics
+name: Java 基础
+description: Java 语言本身：数据类型与字符串、面向对象、异常、泛型、反射与注解、IO 与序列化、新特性。集合、并发、JVM 各是单独的技能，不归这里
+topics:
+  - slug: java-basics.overview
+    name: 总览
+    description: 语言特点、JDK / JRE / JVM 的区别、面向对象三大特性、值传递
+  - slug: java-basics.types
+    name: 数据类型与字符串
+    description: 基本类型与包装类、自动装箱与缓存、String 不可变与常量池、StringBuilder、== 与 equals、hashCode
+  - slug: java-basics.oop
+    name: 面向对象
+    description: 重载与重写、抽象类与接口、内部类、final 与 static、Object 的方法、深拷贝与浅拷贝
+  - slug: java-basics.exceptions
+    name: 异常
+    description: 异常体系、受检与非受检异常、finally 的执行、try-with-resources
+  - slug: java-basics.generics-reflection
+    name: 泛型、反射与注解
+    description: 泛型与类型擦除、反射的原理与开销、注解与元注解、JDK 动态代理的用法
+  - slug: java-basics.io
+    name: IO 与序列化
+    description: BIO / NIO / AIO、字节流与字符流、序列化与 serialVersionUID
+  - slug: java-basics.new-features
+    name: 新特性
+    description: Lambda、函数式接口、Stream、Optional、record 等 Java 8 以后的新特性
