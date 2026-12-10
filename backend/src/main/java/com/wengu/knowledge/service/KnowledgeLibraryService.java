@@ -303,18 +303,19 @@ public class KnowledgeLibraryService {
                 .thenComparing((a, b) -> a.mastery().isLearned() ? learned.compare(a, b) : 0);
     }
 
-    /** 排序时的分组：学过的在前，然后是待学、暂停、只收录 */
+    /** 排序时的分组：学过的在前，然后是待学、已会、暂停、只收录 */
     private static int group(Mastery mastery) {
         return switch (mastery) {
             case SOLID, FAMILIAR, FAIR, SHAKY -> 0;
             case NEW -> 1;
-            case SUSPENDED -> 2;
-            case RECORD_ONLY -> 3;
+            case KNOWN -> 2;
+            case SUSPENDED -> 3;
+            case RECORD_ONLY -> 4;
         };
     }
 
     /**
-     * 下次复习，只有学过的才有：待学的还没开始；暂停的虽然有到期时间，但暂停期间不会复习，显示出来会误导；
+     * 下次复习，只有学过的才有：待学的还没开始；暂停、已会的虽然有到期时间，但不会复习，显示出来会误导；
      * 只收录的不参与调度。
      */
     private static NextReview nextReview(Mastery mastery, CardProgress card, LocalDate today, SettingsView settings) {

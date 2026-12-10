@@ -251,6 +251,32 @@ class KnowledgePointServiceTest {
     }
 
     @Test
+    void 已会后不进每日计划_和暂停互相覆盖_恢复后进度不动() {
+        reviewService.rate(USER_ID, concept, null, Rating.GOOD, null);
+        CardState reviewed = cardStateMapper.selectById(concept);
+
+        service.markKnown(USER_ID, List.of(concept, concept));
+        assertThat(knowledgePointMapper.selectById(concept).getStatus()).isEqualTo(KnowledgePointStatus.KNOWN);
+        assertThat(service.activeInOrder(USER_ID, List.of(mechanism, concept)))
+                .extracting(KnowledgePointSummary::id).containsExactly(mechanism);
+        // 已经是已会的照样成功
+        service.markKnown(USER_ID, List.of(concept));
+
+        // 互斥：后标的覆盖前面的
+        service.suspend(USER_ID, List.of(concept));
+        assertThat(knowledgePointMapper.selectById(concept).getStatus()).isEqualTo(KnowledgePointStatus.SUSPENDED);
+        service.markKnown(USER_ID, List.of(concept));
+        assertThat(knowledgePointMapper.selectById(concept).getStatus()).isEqualTo(KnowledgePointStatus.KNOWN);
+
+        // 恢复共用 resume，复习进度没动过
+        service.resume(USER_ID, List.of(concept));
+        assertThat(service.activeInOrder(USER_ID, List.of(mechanism, concept)))
+                .extracting(KnowledgePointSummary::id).containsExactly(mechanism, concept);
+        assertThat(cardStateMapper.selectById(concept).getDue()).isEqualTo(reviewed.getDue());
+        assertThat(cardStateMapper.selectById(concept).getStability()).isEqualTo(reviewed.getStability());
+    }
+
+    @Test
     void 撤销删除后状态和进度原样回来() {
         reviewService.rate(USER_ID, concept, null, Rating.GOOD, null);
         CardState reviewed = cardStateMapper.selectById(concept);
@@ -275,6 +301,8 @@ class KnowledgePointServiceTest {
 
         // 已删除的、别人的、不存在的
         assertErrorCode(() -> service.suspend(USER_ID, List.of(concept, systemDesign)), ErrorCode.NOT_FOUND);
+        assertErrorCode(() -> service.markKnown(USER_ID, List.of(concept, systemDesign)), ErrorCode.NOT_FOUND);
+        assertErrorCode(() -> service.markKnown(USER_ID + 1, List.of(concept)), ErrorCode.NOT_FOUND);
         assertErrorCode(() -> service.delete(USER_ID + 1, List.of(concept)), ErrorCode.NOT_FOUND);
         assertErrorCode(() -> service.delete(USER_ID, List.of(concept, 999_999L)), ErrorCode.NOT_FOUND);
         // 没删除的不能撤销
@@ -288,6 +316,7 @@ class KnowledgePointServiceTest {
     @Test
     void 没有选择知识点时400() {
         assertErrorCode(() -> service.suspend(USER_ID, List.of()), ErrorCode.BAD_REQUEST);
+        assertErrorCode(() -> service.markKnown(USER_ID, List.of()), ErrorCode.BAD_REQUEST);
         assertErrorCode(() -> service.delete(USER_ID, null), ErrorCode.BAD_REQUEST);
         assertErrorCode(() -> service.restore(USER_ID, Arrays.asList(concept, null)), ErrorCode.BAD_REQUEST);
     }

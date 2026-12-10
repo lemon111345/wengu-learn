@@ -203,7 +203,7 @@ class KnowledgeLibraryServiceTest {
                 Mastery.FAMILIAR, Mastery.SHAKY, Mastery.SUSPENDED, Mastery.NEW);
         assertThat(view.counts()).containsExactly(
                 entry(Mastery.SOLID, 1), entry(Mastery.FAMILIAR, 1), entry(Mastery.FAIR, 1), entry(Mastery.SHAKY, 1),
-                entry(Mastery.NEW, 2), entry(Mastery.SUSPENDED, 1), entry(Mastery.RECORD_ONLY, 1));
+                entry(Mastery.NEW, 2), entry(Mastery.KNOWN, 0), entry(Mastery.SUSPENDED, 1), entry(Mastery.RECORD_ONLY, 1));
     }
 
     @Test
@@ -226,7 +226,7 @@ class KnowledgeLibraryServiceTest {
     void 类型筛选改变数量_掌握程度筛选不改变数量() {
         Map<Mastery, Integer> conceptCounts = Map.of(
                 Mastery.SOLID, 1, Mastery.FAMILIAR, 0, Mastery.FAIR, 0, Mastery.SHAKY, 1,
-                Mastery.NEW, 1, Mastery.SUSPENDED, 1, Mastery.RECORD_ONLY, 0);
+                Mastery.NEW, 1, Mastery.KNOWN, 0, Mastery.SUSPENDED, 1, Mastery.RECORD_ONLY, 0);
 
         LibraryView concepts = list(null, KnowledgePointType.CONCEPT);
         assertThat(concepts.items()).extracting(LibraryItem::id).containsExactly(solid, newOne, shaky, suspended);
@@ -265,6 +265,23 @@ class KnowledgeLibraryServiceTest {
                 .containsExactly(shaky, fair, solid, familiar, newOne, newTwo, suspended, systemDesign);
         assertThat(ids(LibrarySort.NEXT_REVIEW, SortDirection.DESC))
                 .containsExactly(familiar, solid, fair, shaky, newOne, newTwo, suspended, systemDesign);
+    }
+
+    @Test
+    void 已会的能筛选_没有下次复习_排序时在待学之后暂停之前() {
+        // familiar 学过、newTwo 没学过，都标成已会
+        knowledgePointService.markKnown(USER_ID, List.of(familiar, newTwo));
+
+        LibraryView known = list(Mastery.KNOWN, null);
+        assertThat(known.items()).extracting(LibraryItem::id).containsExactly(familiar, newTwo);
+        assertThat(known.items()).extracting(LibraryItem::nextReview).containsOnlyNulls();
+        assertThat(known.counts().get(Mastery.KNOWN)).isEqualTo(2);
+        assertThat(known.counts().get(Mastery.NEW)).isEqualTo(1);
+
+        // 同一组里保持学习顺序
+        assertThat(ids(LibrarySort.MASTERY, SortDirection.ASC))
+                .containsExactly(shaky, fair, solid, newOne, familiar, newTwo, suspended, systemDesign);
+        assertThat(libraryService.detail(USER_ID, familiar).status()).isEqualTo(KnowledgePointStatus.KNOWN);
     }
 
     @Test
