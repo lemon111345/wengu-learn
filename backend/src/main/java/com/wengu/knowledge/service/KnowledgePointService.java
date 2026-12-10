@@ -19,6 +19,7 @@ import com.wengu.knowledge.entity.KnowledgePointStatus;
 import com.wengu.knowledge.entity.KpCode;
 import com.wengu.knowledge.entity.KpRevision;
 import com.wengu.knowledge.entity.KpSource;
+import com.wengu.knowledge.entity.SkillSource;
 import com.wengu.knowledge.mapper.ExtractionDraftItemMapper;
 import com.wengu.knowledge.mapper.ExtractionDraftMapper;
 import com.wengu.knowledge.mapper.KnowledgePointMapper;
@@ -26,6 +27,7 @@ import com.wengu.knowledge.mapper.KpCodeMapper;
 import com.wengu.knowledge.mapper.KpRevisionMapper;
 import com.wengu.knowledge.mapper.KpSourceMapper;
 import com.wengu.review.service.ReviewService;
+import com.wengu.skill.service.SkillService;
 import com.wengu.source.dto.CodeFileContent;
 import com.wengu.source.dto.SourceQuestion;
 import com.wengu.source.service.SourceService;
@@ -69,11 +71,12 @@ public class KnowledgePointService {
     private final Clock clock;
     private final KpCodeMapper kpCodeMapper;
     private final JsonMapper jsonMapper;
+    private final SkillService skillService;
 
     public KnowledgePointService(KnowledgePointMapper knowledgePointMapper, KpSourceMapper kpSourceMapper,
                                  KpRevisionMapper revisionMapper, ExtractionDraftItemMapper draftItemMapper, ExtractionDraftMapper draftMapper,
                                  ReviewService reviewService, SourceService sourceService, Clock clock,
-                                 KpCodeMapper kpCodeMapper, JsonMapper jsonMapper) {
+                                 KpCodeMapper kpCodeMapper, JsonMapper jsonMapper, SkillService skillService) {
         this.knowledgePointMapper = knowledgePointMapper;
         this.kpSourceMapper = kpSourceMapper;
         this.revisionMapper = revisionMapper;
@@ -84,6 +87,7 @@ public class KnowledgePointService {
         this.clock = clock;
         this.kpCodeMapper = kpCodeMapper;
         this.jsonMapper = jsonMapper;
+        this.skillService = skillService;
     }
 
     /**
@@ -342,16 +346,19 @@ public class KnowledgePointService {
     }
 
     /**
-     * 编辑标题、类型、要点（#25），只改传了的字段。确实有改动时，先把修改前的内容存一份快照（kp_revision），再更新。
+     * 编辑标题、类型、要点（#25）和主技能（#140），只改传了的字段。
+     * 内容（标题、类型、要点）确实有改动时，先把修改前的内容存一份快照（kp_revision），再更新。
      * <p>
      * 改类型时的调度状态（决策 029）：
      * <ul>
      *   <li>改成参与调度的类型：还没有调度状态的初始化成新卡，已经有的接着用</li>
      *   <li>改成只收录的类型：调度状态保留，每日计划按类型排除（{@link #activeInOrder}）；改回来时进度还在</li>
      * </ul>
+     * 主技能（决策 049 第 5 节、决策 057）：和现在不同时才算改，改后来源记为 USER，以后重新分类不会覆盖。
+     * 前端整份提交表单，没动过的技能和现在相同，不会把 AI 分的变成 USER。技能不是内容，不留修改记录。
      *
      * @throws BusinessException 知识点不存在、不属于这个用户或已删除时为 NOT_FOUND；
-     *                           标题或要点为空、标题过长时为 BAD_REQUEST
+     *                           标题或要点为空、标题过长、技能不存在时为 BAD_REQUEST
      */
     @Transactional
     public void update(long userId, long kpId, UpdateKnowledgePointRequest request) {
@@ -359,21 +366,33 @@ public class KnowledgePointService {
         String title = request.title() == null ? kp.getTitle() : validTitle(request.title());
         KnowledgePointType type = request.type() == null ? kp.getType() : request.type();
         String summary = request.summary() == null ? kp.getSummary() : validSummary(request.summary());
-        if (title.equals(kp.getTitle()) && type == kp.getType() && summary.equals(kp.getSummary())) {
+        if (request.skill() != null && !SkillValue.isAssignable(request.skill(), skillService)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "没有这个技能：" + request.skill());
+        }
+        boolean contentChanged = !title.equals(kp.getTitle()) || type != kp.getType() || !summary.equals(kp.getSummary());
+        boolean skillChanged = request.skill() != null && !request.skill().equals(SkillValue.of(kp, skillService));
+        if (!contentChanged && !skillChanged) {
             // 没有改动不留记录，前端可以放心地整份提交
             return;
         }
         Instant now = Instant.now(clock);
-        revisionMapper.insert(KpRevision.before(kp, now));
-        if (type != kp.getType() && type.isScheduled(kpCodeMapper.selectById(kpId) != null)) {
-            reviewService.ensureCard(userId, kpId);
-        }
-        knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
-                .set(KnowledgePoint::getTitle, title)
-                .set(KnowledgePoint::getType, type)
-                .set(KnowledgePoint::getSummary, summary)
+        LambdaUpdateWrapper<KnowledgePoint> update = new LambdaUpdateWrapper<KnowledgePoint>()
                 .set(KnowledgePoint::getUpdatedAt, now)
-                .eq(KnowledgePoint::getId, kpId));
+                .eq(KnowledgePoint::getId, kpId);
+        if (contentChanged) {
+            revisionMapper.insert(KpRevision.before(kp, now));
+            if (type != kp.getType() && type.isScheduled(kpCodeMapper.selectById(kpId) != null)) {
+                reviewService.ensureCard(userId, kpId);
+            }
+            update.set(KnowledgePoint::getTitle, title)
+                    .set(KnowledgePoint::getType, type)
+                    .set(KnowledgePoint::getSummary, summary);
+        }
+        if (skillChanged) {
+            update.set(KnowledgePoint::getSkillSlug, SkillValue.toSlug(request.skill()))
+                    .set(KnowledgePoint::getSkillSource, SkillSource.USER);
+        }
+        knowledgePointMapper.update(update);
     }
 
     private static String validTitle(String title) {

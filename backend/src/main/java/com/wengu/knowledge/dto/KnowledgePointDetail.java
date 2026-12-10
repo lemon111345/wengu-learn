@@ -1,6 +1,7 @@
 package com.wengu.knowledge.dto;
 
 import com.wengu.knowledge.entity.KnowledgePointStatus;
+import com.wengu.knowledge.entity.SkillSource;
 
 import java.util.List;
 
@@ -13,8 +14,11 @@ import java.util.List;
  * @param summaryEdited 要点和 AI 原文不同（忽略首尾空白）；没有 AI 原文时为 false
  * @param reviews       学习记录，最近的在前，包括并进来的知识点的
  * @param sources       来源材料，按导入顺序
+ * @param skill         主技能：官方技能的 slug、project、other 或 unclassified（#140，决策 057）
+ * @param skillSource   谁分的；还没分时为 null
  */
 public record KnowledgePointDetail(long id, String title, KnowledgePointType type, KnowledgePointStatus status,
                                    Mastery mastery, NextReview nextReview, String summary, String aiSummary,
-                                   boolean summaryEdited, List<StudyRecord> reviews, List<SourceRef> sources) {
+                                   boolean summaryEdited, List<StudyRecord> reviews, List<SourceRef> sources,
+                                   String skill, SkillSource skillSource) {
 }

@@ -25,6 +25,10 @@ public class KnowledgePoint {
     private Instant deletedAt;
     /** 被合并时指向主知识点，同时写 deletedAt */
     private Long mergedInto;
+    /** 主技能：官方技能的 slug 或 project；为空是“其他”或还没分，看 skillSource（V21，决策 049） */
+    private String skillSlug;
+    /** 谁分的；为空是还没分 */
+    private SkillSource skillSource;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -106,6 +110,22 @@ public class KnowledgePoint {
 
     public void setMergedInto(Long mergedInto) {
         this.mergedInto = mergedInto;
+    }
+
+    public String getSkillSlug() {
+        return skillSlug;
+    }
+
+    public void setSkillSlug(String skillSlug) {
+        this.skillSlug = skillSlug;
+    }
+
+    public SkillSource getSkillSource() {
+        return skillSource;
+    }
+
+    public void setSkillSource(SkillSource skillSource) {
+        this.skillSource = skillSource;
     }
 
     public Instant getCreatedAt() {

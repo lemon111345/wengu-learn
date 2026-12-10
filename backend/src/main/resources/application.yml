@@ -60,6 +60,9 @@ wengu:
     # 源码抽取单次请求的超时（#90，决策 050）。一次输出近 2 万 token，实测 140～170 秒，导入 15 万字符时更长，
     # 全局的 WENGU_LLM_TIMEOUT（180 秒）不够用。抽取在后台执行，不占用请求
     timeout: ${WENGU_CODE_EXTRACTION_TIMEOUT:10m}
+  skill-classification:
+    # 确认草稿后自动在后台给新知识点分技能（#140，决策 057）。只在测试里关掉：确认草稿的测试很多，不需要都去调模型
+    on-confirm: true
 
 server:
   port: 8080

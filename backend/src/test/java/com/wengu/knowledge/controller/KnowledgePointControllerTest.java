@@ -70,7 +70,8 @@ class KnowledgePointControllerTest {
     @Test
     void 知识库列表() throws Exception {
         mockMvc.perform(get("/api/knowledge-points").session(login)
-                        .param("type", "CONCEPT").param("sort", "MASTERY").param("direction", "DESC"))
+                        .param("type", "CONCEPT").param("skill", "unclassified")
+                        .param("sort", "MASTERY").param("direction", "DESC"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.counts.NEW").value(1))
@@ -79,7 +80,8 @@ class KnowledgePointControllerTest {
                 .andExpect(jsonPath("$.data.items[0].title").value("什么是 volatile？"))
                 .andExpect(jsonPath("$.data.items[0].type").value("CONCEPT"))
                 .andExpect(jsonPath("$.data.items[0].mastery").value("NEW"))
-                .andExpect(jsonPath("$.data.items[0].nextReview").isEmpty());
+                .andExpect(jsonPath("$.data.items[0].nextReview").isEmpty())
+                .andExpect(jsonPath("$.data.items[0].skill").value("unclassified"));
     }
 
     @Test
@@ -92,7 +94,9 @@ class KnowledgePointControllerTest {
                 .andExpect(jsonPath("$.data.summary").value("要点"))
                 .andExpect(jsonPath("$.data.summaryEdited").value(false))
                 .andExpect(jsonPath("$.data.reviews").isArray())
-                .andExpect(jsonPath("$.data.sources").isArray());
+                .andExpect(jsonPath("$.data.sources").isArray())
+                .andExpect(jsonPath("$.data.skill").value("unclassified"))
+                .andExpect(jsonPath("$.data.skillSource").isEmpty());
 
         mockMvc.perform(get("/api/knowledge-points/" + Long.MAX_VALUE).session(login))
                 .andExpect(status().isNotFound())
@@ -102,11 +106,33 @@ class KnowledgePointControllerTest {
     @Test
     void 列表参数不合法时返回400() throws Exception {
         for (String[] param : List.of(new String[]{"mastery", "GOOD"}, new String[]{"type", "QUIZ"},
-                new String[]{"sort", "TITLE"}, new String[]{"direction", "UP"})) {
+                new String[]{"sort", "TITLE"}, new String[]{"direction", "UP"}, new String[]{"skill", "frontend"})) {
             mockMvc.perform(get("/api/knowledge-points").session(login).param(param[0], param[1]))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
         }
+    }
+
+    @Test
+    void 改技能() throws Exception {
+        mockMvc.perform(patch("/api/knowledge-points/" + kpId).session(login).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"skill\":\"concurrency\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/knowledge-points/" + kpId).session(login))
+                .andExpect(jsonPath("$.data.skill").value("concurrency"))
+                .andExpect(jsonPath("$.data.skillSource").value("USER"));
+    }
+
+    @Test
+    void 分技能的进度() throws Exception {
+        // 只测查询：开始分会真的调用模型，在 SkillClassificationServiceTest 里用模拟对象测
+        mockMvc.perform(get("/api/knowledge-points/skill-classification").session(login))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unclassified").value(1))
+                .andExpect(jsonPath("$.data.running").value(false))
+                .andExpect(jsonPath("$.data.error").isEmpty());
     }
 
     @Test

@@ -18,7 +18,9 @@ import com.wengu.knowledge.dto.UpdateKnowledgePointRequest;
 import com.wengu.knowledge.entity.ExtractionDraft;
 import com.wengu.knowledge.entity.ExtractionDraftItem;
 import com.wengu.knowledge.entity.ItemDecision;
+import com.wengu.knowledge.entity.KnowledgePoint;
 import com.wengu.knowledge.entity.KnowledgePointStatus;
+import com.wengu.knowledge.entity.SkillSource;
 import com.wengu.knowledge.mapper.ExtractionDraftItemMapper;
 import com.wengu.knowledge.mapper.ExtractionDraftMapper;
 import com.wengu.knowledge.mapper.KnowledgePointMapper;
@@ -183,11 +185,11 @@ class KnowledgeLibraryServiceTest {
     }
 
     private LibraryView list(Mastery mastery, KnowledgePointType type) {
-        return libraryService.list(USER_ID, mastery, type, LibrarySort.ORDER, SortDirection.ASC);
+        return libraryService.list(USER_ID, mastery, type, null, LibrarySort.ORDER, SortDirection.ASC);
     }
 
     private List<Long> ids(LibrarySort sort, SortDirection direction) {
-        return libraryService.list(USER_ID, null, null, sort, direction).items().stream()
+        return libraryService.list(USER_ID, null, null, null, sort, direction).items().stream()
                 .map(LibraryItem::id).toList();
     }
 
@@ -242,6 +244,54 @@ class KnowledgeLibraryServiceTest {
         assertThat(none.counts()).containsExactlyInAnyOrderEntriesOf(conceptCounts);
     }
 
+    /** 直接改库里的技能（#140）：slug 为 null 表示“其他” */
+    private void skill(long kpId, String slug, SkillSource source) {
+        knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
+                .set(KnowledgePoint::getSkillSlug, slug)
+                .set(KnowledgePoint::getSkillSource, source)
+                .eq(KnowledgePoint::getId, kpId));
+    }
+
+    private LibraryView bySkill(String skill) {
+        return libraryService.list(USER_ID, null, null, skill, LibrarySort.ORDER, SortDirection.ASC);
+    }
+
+    @Test
+    void 按技能筛选_还没分和其他也能筛_数量随技能筛选变化() {
+        skill(solid, "concurrency", SkillSource.AI);
+        skill(fair, "collections", SkillSource.USER);
+        skill(newOne, null, SkillSource.AI);
+        // 以后图谱里去掉了的技能，按“其他”算
+        skill(familiar, "removed-skill", SkillSource.AI);
+        skill(shaky, "project", SkillSource.RULE);
+
+        assertThat(bySkill("concurrency").items()).extracting(LibraryItem::id).containsExactly(solid);
+        assertThat(bySkill("concurrency").counts().values().stream().mapToInt(Integer::intValue).sum()).isEqualTo(1);
+        assertThat(bySkill("other").items()).extracting(LibraryItem::id).containsExactly(newOne, familiar);
+        assertThat(bySkill("project").items()).extracting(LibraryItem::id).containsExactly(shaky);
+        assertThat(bySkill("unclassified").items()).extracting(LibraryItem::id)
+                .containsExactly(systemDesign, suspended, newTwo);
+        assertThat(bySkill(null).items()).extracting(LibraryItem::skill).containsExactly(
+                "unclassified", "concurrency", "collections", "other", "other", "project", "unclassified", "unclassified");
+    }
+
+    @Test
+    void 技能筛选的值不对时报错() {
+        assertThatThrownBy(() -> bySkill("frontend")).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+    }
+
+    @Test
+    void 详情带技能和来源() {
+        skill(solid, "concurrency", SkillSource.AI);
+
+        KnowledgePointDetail detail = libraryService.detail(USER_ID, solid);
+        assertThat(detail.skill()).isEqualTo("concurrency");
+        assertThat(detail.skillSource()).isEqualTo(SkillSource.AI);
+        assertThat(libraryService.detail(USER_ID, newOne).skill()).isEqualTo("unclassified");
+        assertThat(libraryService.detail(USER_ID, newOne).skillSource()).isNull();
+    }
+
     @Test
     void 只按掌握程度筛选() {
         LibraryView newOnes = list(Mastery.NEW, null);
@@ -292,7 +342,7 @@ class KnowledgeLibraryServiceTest {
 
     @Test
     void 筛选和排序同时生效() {
-        LibraryView view = libraryService.list(USER_ID, null, KnowledgePointType.CONCEPT,
+        LibraryView view = libraryService.list(USER_ID, null, KnowledgePointType.CONCEPT, null,
                 LibrarySort.MASTERY, SortDirection.DESC);
 
         assertThat(view.items()).extracting(LibraryItem::id).containsExactly(solid, shaky, newOne, suspended);
