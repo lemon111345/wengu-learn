@@ -328,21 +328,21 @@ class ChatServiceTest {
     }
 
     @Test
-    void 第7次回答要求完整作答第8次要求收尾之后会话结束() {
+    void 第3次回答要求完整作答第4次要求收尾之后会话结束() {
         modelReplies("继续");
         collect(chatService.reply(USER_ID, sessionId));
-        for (int i = 1; i <= 6; i++) {
+        for (int i = 1; i <= 2; i++) {
             collect(chatService.send(USER_ID, sessionId, new SendMessageRequest("回答 " + i)));
             assertThat(lastHistory().getLast().content()).isEqualTo("回答 " + i);
         }
 
-        collect(chatService.send(USER_ID, sessionId, new SendMessageRequest("回答 7")));
-        assertThat(lastHistory().getLast().content()).isEqualTo("回答 7\n\n" + LearningChatPrompt.RESTATE_NOTE);
+        collect(chatService.send(USER_ID, sessionId, new SendMessageRequest("回答 3")));
+        assertThat(lastHistory().getLast().content()).isEqualTo("回答 3\n\n" + LearningChatPrompt.RESTATE_NOTE);
         assertThat(sessionService.get(USER_ID, sessionId).ended()).isFalse();
 
-        // 第 8 次后模型没有输出【学习结束】，会话也结束
-        List<ServerSentEvent<Object>> last = collect(chatService.send(USER_ID, sessionId, new SendMessageRequest("回答 8")));
-        assertThat(lastHistory().getLast().content()).isEqualTo("回答 8\n\n" + LearningChatPrompt.MAX_ANSWERS_NOTE);
+        // 第 4 次后模型没有输出【学习结束】，会话也结束
+        List<ServerSentEvent<Object>> last = collect(chatService.send(USER_ID, sessionId, new SendMessageRequest("回答 4")));
+        assertThat(lastHistory().getLast().content()).isEqualTo("回答 4\n\n" + LearningChatPrompt.MAX_ANSWERS_NOTE);
         assertThat(done(last).ended()).isTrue();
     }
 
@@ -516,6 +516,23 @@ class ChatServiceTest {
                 "===== 文件：chat/ChatService.java =====\nclass ChatService {}");
         // 没被依据引用的文件不发
         assertThat(kickoff).doesNotContain("chat/Other.java");
+    }
+
+    @Test
+    void 源码知识点保留8次回答的上限() {
+        long codeSession = codeSession();
+        modelReplies("继续");
+        collect(chatService.reply(USER_ID, codeSession));
+        for (int i = 1; i <= 6; i++) {
+            collect(chatService.send(USER_ID, codeSession, new SendMessageRequest("回答 " + i)));
+            assertThat(lastHistory().getLast().content()).isEqualTo("回答 " + i);
+        }
+
+        collect(chatService.send(USER_ID, codeSession, new SendMessageRequest("回答 7")));
+        assertThat(lastHistory().getLast().content()).isEqualTo("回答 7\n\n" + LearningChatPrompt.RESTATE_NOTE);
+        List<ServerSentEvent<Object>> last = collect(chatService.send(USER_ID, codeSession, new SendMessageRequest("回答 8")));
+        assertThat(lastHistory().getLast().content()).isEqualTo("回答 8\n\n" + LearningChatPrompt.MAX_ANSWERS_NOTE);
+        assertThat(done(last).ended()).isTrue();
     }
 
     /**

@@ -111,7 +111,7 @@ public class ChatService {
     }
 
     /**
-     * 学生回答（接着问时是提问），老师流式回复。按会话类型附上提示：学习对话第 7、8 次回答附轮数提示
+     * 学生回答（接着问时是提问），老师流式回复。按会话类型附上提示：学习对话倒数第二次、最后一次回答附轮数提示
      * （决策 008 第 3 条），接着问第 26 次提问时提醒可以先回去。
      */
     public Flux<ServerSentEvent<Object>> send(long userId, long sessionId, SendMessageRequest request) {
@@ -127,8 +127,14 @@ public class ChatService {
         requireStudentTurn(session, messages);
         int answers = (int) messages.stream().filter(m -> m.getRole() == MessageRole.USER).count() + 1;
         String note = session.getType() == SessionType.FOLLOW_UP ? FollowUpPrompt.turnNote(answers)
-                : LearningChatPrompt.turnNote(answers);
+                : LearningChatPrompt.turnNote(answers, maxStudyAnswers(
+                knowledgePointService.studyMaterial(session.getUserId(), session.getKpId())));
         return answer(session, messages, content, note);
+    }
+
+    /** 学习对话的回答上限：普通知识点是面试版的 4 次（#149），源码知识点保留 8 次 */
+    private static int maxStudyAnswers(StudyMaterial material) {
+        return material.code() != null ? CodeChatPrompt.MAX_ANSWERS : LearningChatPrompt.MAX_ANSWERS;
     }
 
     /**
@@ -221,14 +227,14 @@ public class ChatService {
         StudyMaterial material = knowledgePointService.studyMaterial(session.getUserId(), session.getKpId());
         String teacherName = settingsService.get(session.getUserId()).teacherName();
         return switch (session.getType()) {
-            // 源码知识点（#90）换成源码的 prompt 和第一条消息，其他规则不变
+            // 源码知识点（#90）换成源码的 prompt 和第一条消息，回答上限也不同（#149）
             case STUDY -> material.code() != null
                     ? new Rules(LearningChatPrompt.withTeacherName(codeStudyPrompt, teacherName),
                     CodeChatPrompt.history(material, review(session), messages),
-                    LearningChatPrompt.TEMPERATURE, LearningChatPrompt.MAX_ANSWERS, true)
+                    LearningChatPrompt.TEMPERATURE, maxStudyAnswers(material), true)
                     : new Rules(LearningChatPrompt.withTeacherName(studyPrompt, teacherName),
                     LearningChatPrompt.history(material, review(session), messages),
-                    LearningChatPrompt.TEMPERATURE, LearningChatPrompt.MAX_ANSWERS, true);
+                    LearningChatPrompt.TEMPERATURE, maxStudyAnswers(material), true);
             case FOLLOW_UP -> new Rules(LearningChatPrompt.withTeacherName(followUpPrompt, teacherName),
                     FollowUpPrompt.history(material, sessions.messages(session.getParentSessionId()), messages),
                     FollowUpPrompt.TEMPERATURE, FollowUpPrompt.MAX_QUESTIONS, false);
