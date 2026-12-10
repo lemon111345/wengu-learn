@@ -53,7 +53,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -109,6 +112,10 @@ class DraftConfirmTest {
 
     @MockitoSpyBean
     private ReviewService reviewService;
+
+    /** 测试配置里确认后不自动分技能（on-confirm=false），这里只看确认之后有没有通知它 */
+    @MockitoSpyBean
+    private SkillClassificationService skillClassificationService;
 
     @TestBean(name = "extractionExecutor")
     private TaskExecutor testExecutor;
@@ -186,6 +193,18 @@ class DraftConfirmTest {
     private static void assertError(Runnable call, ErrorCode code) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void 确认之后通知分技能_确认失败时不通知() {
+        DraftView draft = readyDraft(result(List.of(), FIVE_TYPES));
+
+        draftService.confirm(USER_ID, draft.id(), null);
+        verify(skillClassificationService).onKnowledgePointsCreated(USER_ID);
+
+        clearInvocations(skillClassificationService);
+        assertError(() -> draftService.confirm(USER_ID, draft.id(), null), ErrorCode.CONFLICT);
+        verify(skillClassificationService, never()).onKnowledgePointsCreated(anyLong());
     }
 
     @Test

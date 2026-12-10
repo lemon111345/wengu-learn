@@ -1,6 +1,7 @@
 package com.wengu.knowledge.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.wengu.TestcontainersConfiguration;
 import com.wengu.common.exception.BusinessException;
 import com.wengu.common.result.ErrorCode;
@@ -11,6 +12,7 @@ import com.wengu.knowledge.entity.KnowledgePoint;
 import com.wengu.knowledge.entity.KnowledgePointStatus;
 import com.wengu.knowledge.entity.KpRevision;
 import com.wengu.knowledge.entity.KpSource;
+import com.wengu.knowledge.entity.SkillSource;
 import com.wengu.knowledge.mapper.KnowledgePointMapper;
 import com.wengu.knowledge.mapper.KpRevisionMapper;
 import com.wengu.knowledge.mapper.KpSourceMapper;
@@ -182,6 +184,54 @@ class KnowledgePointServiceTest {
         service.update(USER_ID, concept, new UpdateKnowledgePointRequest(null, null, null));
 
         assertThat(revisions(concept)).isEmpty();
+    }
+
+    private UpdateKnowledgePointRequest skill(String skill) {
+        return new UpdateKnowledgePointRequest(null, null, null, skill);
+    }
+
+    @Test
+    void 改技能后来源记为用户_不留修改记录() {
+        service.update(USER_ID, concept, skill("concurrency"));
+        KnowledgePoint kp = knowledgePointMapper.selectById(concept);
+        assertThat(kp.getSkillSlug()).isEqualTo("concurrency");
+        assertThat(kp.getSkillSource()).isEqualTo(SkillSource.USER);
+
+        service.update(USER_ID, concept, skill("other"));
+        assertThat(knowledgePointMapper.selectById(concept).getSkillSlug()).isNull();
+        assertThat(knowledgePointMapper.selectById(concept).getSkillSource()).isEqualTo(SkillSource.USER);
+
+        service.update(USER_ID, concept, skill("project"));
+        assertThat(knowledgePointMapper.selectById(concept).getSkillSlug()).isEqualTo("project");
+        assertThat(revisions(concept)).isEmpty();
+    }
+
+    @Test
+    void 技能和现在相同时不算改_AI分的不变成用户改的() {
+        knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
+                .set(KnowledgePoint::getSkillSlug, "jvm").set(KnowledgePoint::getSkillSource, SkillSource.AI)
+                .eq(KnowledgePoint::getId, concept));
+
+        service.update(USER_ID, concept, new UpdateKnowledgePointRequest("什么是 volatile？", null, "要点二", "jvm"));
+
+        assertThat(knowledgePointMapper.selectById(concept).getSkillSource()).isEqualTo(SkillSource.AI);
+    }
+
+    @Test
+    void 同时改内容和技能() {
+        service.update(USER_ID, concept, new UpdateKnowledgePointRequest("volatile 保证了什么？", null, null, "concurrency"));
+
+        KnowledgePoint kp = knowledgePointMapper.selectById(concept);
+        assertThat(kp.getTitle()).isEqualTo("volatile 保证了什么？");
+        assertThat(kp.getSkillSlug()).isEqualTo("concurrency");
+        assertThat(revisions(concept)).hasSize(1);
+    }
+
+    @Test
+    void 技能不存在或者改成还没分时报错() {
+        assertErrorCode(() -> service.update(USER_ID, concept, skill("frontend")), ErrorCode.BAD_REQUEST);
+        assertErrorCode(() -> service.update(USER_ID, concept, skill("unclassified")), ErrorCode.BAD_REQUEST);
+        assertThat(knowledgePointMapper.selectById(concept).getSkillSource()).isNull();
     }
 
     @Test

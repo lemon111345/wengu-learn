@@ -7,6 +7,12 @@ package com.wengu.knowledge.dto;
  * @param title   写成一个问题，去掉首尾空白后不能为空，最长 500 字
  * @param type    类型；改成或改离只收录的类型时，调度状态的处理见 KnowledgePointService.update
  * @param summary 要点，去掉首尾空白后不能为空
+ * @param skill   主技能：官方技能的 slug、project 或 other（#140，决策 057）。和现在不同时才算改，改后来源记为用户
  */
-public record UpdateKnowledgePointRequest(String title, KnowledgePointType type, String summary) {
+public record UpdateKnowledgePointRequest(String title, KnowledgePointType type, String summary, String skill) {
+
+    /** 不改技能 */
+    public UpdateKnowledgePointRequest(String title, KnowledgePointType type, String summary) {
+        this(title, type, summary, null);
+    }
 }

@@ -27,6 +27,7 @@ import com.wengu.knowledge.mapper.KpCodeMapper;
 import com.wengu.knowledge.mapper.KpSourceMapper;
 import com.wengu.review.dto.CardProgress;
 import com.wengu.review.service.ReviewService;
+import com.wengu.skill.service.SkillService;
 import com.wengu.source.entity.SourceType;
 import com.wengu.source.service.SourceService;
 import com.wengu.user.dto.SettingsView;
@@ -72,12 +73,13 @@ public class KnowledgeLibraryService {
     private final Clock clock;
     private final KpCodeMapper kpCodeMapper;
     private final JsonMapper jsonMapper;
+    private final SkillService skillService;
 
     public KnowledgeLibraryService(KnowledgePointMapper knowledgePointMapper, KpSourceMapper kpSourceMapper,
                                    ExtractionDraftItemMapper draftItemMapper, ExtractionDraftMapper draftMapper,
                                    ReviewService reviewService, SourceService sourceService,
                                    UserSettingsService settingsService, Clock clock, KpCodeMapper kpCodeMapper,
-                                   JsonMapper jsonMapper) {
+                                   JsonMapper jsonMapper, SkillService skillService) {
         this.knowledgePointMapper = knowledgePointMapper;
         this.kpSourceMapper = kpSourceMapper;
         this.draftItemMapper = draftItemMapper;
@@ -88,6 +90,7 @@ public class KnowledgeLibraryService {
         this.clock = clock;
         this.kpCodeMapper = kpCodeMapper;
         this.jsonMapper = jsonMapper;
+        this.skillService = skillService;
     }
 
     /** 一个知识点和它的掌握程度；card 为 null 表示没有调度状态 */
@@ -95,18 +98,23 @@ public class KnowledgeLibraryService {
     }
 
     /**
-     * 知识库列表。全部知识点在内存中处理：先判断掌握程度，按类型筛选后统计各掌握程度的数量，
+     * 知识库列表。全部知识点在内存中处理：先判断掌握程度，按类型和技能筛选后统计各掌握程度的数量，
      * 再按掌握程度筛选、排序。MVP 只有几百个知识点，和每日计划的取舍一样（决策 002）。
      *
      * @param mastery 只看这一种掌握程度，null 表示全部
      * @param type    只看这一种类型，null 表示全部
+     * @param skill   只看这个技能（取值见 {@link SkillValue}，#140），null 表示全部
+     * @throws BusinessException skill 不是官方技能、项目经历、其他、还没分之一时为 BAD_REQUEST
      */
-    public LibraryView list(long userId, Mastery mastery, KnowledgePointType type,
+    public LibraryView list(long userId, Mastery mastery, KnowledgePointType type, String skill,
                             LibrarySort sort, SortDirection direction) {
+        if (skill != null && !SkillValue.isFilter(skill, skillService)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "没有这个技能：" + skill);
+        }
         // 先按学习顺序取出，后面的排序是稳定的：比不出先后的保持学习顺序
         List<KnowledgePoint> kps = knowledgePointMapper.selectList(new LambdaQueryWrapper<KnowledgePoint>()
                 .select(KnowledgePoint::getId, KnowledgePoint::getTitle, KnowledgePoint::getType,
-                        KnowledgePoint::getStatus)
+                        KnowledgePoint::getStatus, KnowledgePoint::getSkillSlug, KnowledgePoint::getSkillSource)
                 .eq(KnowledgePoint::getUserId, userId)
                 .isNull(KnowledgePoint::getDeletedAt)
                 .orderByAsc(KnowledgePoint::getSortOrder)
@@ -117,6 +125,7 @@ public class KnowledgeLibraryService {
 
         List<Row> typed = kps.stream()
                 .filter(kp -> type == null || kp.getType() == type)
+                .filter(kp -> skill == null || SkillValue.of(kp, skillService).equals(skill))
                 .map(kp -> {
                     CardProgress card = progress.get(kp.getId());
                     boolean scheduled = kp.getType().isScheduled(withCode.contains(kp.getId()));
@@ -124,7 +133,7 @@ public class KnowledgeLibraryService {
                 })
                 .toList();
 
-        // 数量随类型筛选变化，但不受掌握程度筛选影响：按钮上要显示切过去能看到几个
+        // 数量随类型、技能筛选变化，但不受掌握程度筛选影响：按钮上要显示切过去能看到几个
         Map<Mastery, Integer> counts = new EnumMap<>(Mastery.class);
         for (Mastery m : Mastery.values()) {
             counts.put(m, 0);
@@ -140,7 +149,8 @@ public class KnowledgeLibraryService {
         LocalDate today = studyDate(Instant.now(clock), settings);
         List<LibraryItem> items = rows.stream()
                 .map(row -> new LibraryItem(row.kp().getId(), row.kp().getTitle(), row.kp().getType(),
-                        row.mastery(), nextReview(row.mastery(), row.card(), today, settings)))
+                        row.mastery(), nextReview(row.mastery(), row.card(), today, settings),
+                        SkillValue.of(row.kp(), skillService)))
                 .toList();
         return new LibraryView(kps.size(), counts, items);
     }
@@ -180,7 +190,8 @@ public class KnowledgeLibraryService {
         return new KnowledgePointDetail(kp.getId(), kp.getTitle(), kp.getType(), kp.getStatus(), mastery,
                 nextReview(mastery, card, today, settings), kp.getSummary(), aiSummary, edited,
                 studyRecords(userId, kpId, merged, settings),
-                sources(userId, kpId, draftItems.values(), merged.stream().map(KnowledgePoint::getId).toList()));
+                sources(userId, kpId, draftItems.values(), merged.stream().map(KnowledgePoint::getId).toList()),
+                SkillValue.of(kp, skillService), kp.getSkillSource());
     }
 
     /** 学习记录，最近的在前；并进来的知识点的记录带上它的标题 */

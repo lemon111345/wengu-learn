@@ -76,13 +76,15 @@ public class ExtractionDraftService {
     private final Clock clock;
     private final JsonMapper jsonMapper;
     private final TransactionTemplate transactionTemplate;
+    private final SkillClassificationService skillClassificationService;
 
     public ExtractionDraftService(SourceService sourceService, ExtractionWorker worker,
                                   KnowledgePointService knowledgePointService,
                                   ExtractionDraftMapper draftMapper, ExtractionBatchMapper batchMapper,
                                   ExtractionDraftItemMapper itemMapper, ExtractionDraftItemCodeMapper itemCodeMapper,
                                   KpCodeMapper kpCodeMapper, Clock clock,
-                                  JsonMapper jsonMapper, TransactionTemplate transactionTemplate) {
+                                  JsonMapper jsonMapper, TransactionTemplate transactionTemplate,
+                                  SkillClassificationService skillClassificationService) {
         this.sourceService = sourceService;
         this.worker = worker;
         this.knowledgePointService = knowledgePointService;
@@ -94,6 +96,7 @@ public class ExtractionDraftService {
         this.clock = clock;
         this.jsonMapper = jsonMapper;
         this.transactionTemplate = transactionTemplate;
+        this.skillClassificationService = skillClassificationService;
     }
 
     /** 每批最多的题数。M0 的抽取实验和 prompt v5 都是按 30 题左右验证的（决策 005）。 */
@@ -318,6 +321,8 @@ public class ExtractionDraftService {
                     .eq(ExtractionDraft::getId, draftId)
                     .set(ExtractionDraft::getConfirmedAt, now));
         });
+        // 事务提交后才交给后台，否则后台可能读不到新知识点（#140，决策 057）
+        skillClassificationService.onKnowledgePointsCreated(draft.getUserId());
     }
 
     /** 学习缺口材料的名称前缀，后面接原知识点的标题；知识库详情的“来源”显示它 */
