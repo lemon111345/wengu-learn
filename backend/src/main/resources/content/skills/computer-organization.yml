@@ -1,0 +1,16 @@
+slug: computer-organization
+name: 计算机组成原理
+description: 计算机组成原理：数据的表示、存储层次与 CPU 缓存、CPU 与中断
+topics:
+  - slug: computer-organization.overview
+    name: 总览
+    description: 冯·诺依曼结构、一条指令的执行过程
+  - slug: computer-organization.data
+    name: 数据表示
+    description: 原码、反码与补码、浮点数、字节序
+  - slug: computer-organization.memory
+    name: 存储层次
+    description: 存储器层次、CPU 缓存、缓存一致性、局部性原理、伪共享
+  - slug: computer-organization.cpu
+    name: CPU 与中断
+    description: 指令流水线、中断

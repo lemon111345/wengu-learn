@@ -1,0 +1,13 @@
+slug: cicd
+name: CI/CD
+description: 持续集成与持续交付：基本概念、流水线、发布策略
+topics:
+  - slug: cicd.overview
+    name: 总览
+    description: 持续集成、持续交付、持续部署的区别
+  - slug: cicd.pipeline
+    name: 流水线
+    description: 构建、测试、发布的流水线，GitHub Actions
+  - slug: cicd.release
+    name: 发布策略
+    description: 灰度发布、蓝绿部署、回滚

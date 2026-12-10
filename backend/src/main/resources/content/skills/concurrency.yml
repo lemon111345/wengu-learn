@@ -1,0 +1,28 @@
+slug: concurrency
+name: 并发
+description: Java 多线程与并发编程：线程、内存模型、volatile、synchronized、AQS 与各种锁、CAS、线程池、ThreadLocal、异步编排。并发容器归集合
+topics:
+  - slug: concurrency.overview
+    name: 总览
+    description: 进程与线程、原子性 / 可见性 / 有序性、怎样才算线程安全、实现线程安全的几种思路
+  - slug: concurrency.threads
+    name: 线程基础
+    description: 创建线程的方式、线程的状态与转换、sleep 与 wait、中断、守护线程、线程间通信
+  - slug: concurrency.jmm
+    name: 内存模型与 volatile
+    description: Java 内存模型、happens-before、指令重排、volatile 的原理和适用场景、双重检查锁
+  - slug: concurrency.synchronized
+    name: synchronized 与锁升级
+    description: synchronized 的原理、对象头与 Monitor、锁升级、和 ReentrantLock 的对比
+  - slug: concurrency.aqs
+    name: AQS 与 JUC 工具
+    description: AQS、ReentrantLock、公平锁与非公平锁、读写锁、Condition、CountDownLatch、Semaphore、CyclicBarrier
+  - slug: concurrency.cas
+    name: CAS 与原子类
+    description: CAS 的原理、ABA 问题、Atomic 原子类、LongAdder
+  - slug: concurrency.thread-pool
+    name: 线程池
+    description: 核心参数、任务的执行流程、拒绝策略、参数怎么配、Executors 的坑、线程池的监控与关闭
+  - slug: concurrency.threadlocal-async
+    name: ThreadLocal 与异步
+    description: ThreadLocal 的原理与内存泄漏、InheritableThreadLocal、Future 与 CompletableFuture、虚拟线程

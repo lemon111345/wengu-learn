@@ -1,0 +1,16 @@
+slug: linux
+name: Linux
+description: Linux 的使用：常用命令、文件与权限、进程与资源排查、文本与日志处理、网络排查
+topics:
+  - slug: linux.overview
+    name: 总览
+    description: 常用命令、文件与目录、权限
+  - slug: linux.troubleshooting
+    name: 进程与资源排查
+    description: top、ps、free、df、查端口和进程，定位 CPU、内存、磁盘问题
+  - slug: linux.text
+    name: 文本与日志处理
+    description: grep、awk、sed、tail、管道、简单的 Shell 脚本
+  - slug: linux.network
+    name: 网络排查
+    description: ss / netstat、curl、ping、tcpdump

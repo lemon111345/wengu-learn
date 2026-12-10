@@ -1,0 +1,19 @@
+slug: data-structures
+name: 数据结构
+description: 能讲出原理的数据结构：哈希表、树（红黑树、B+ 树）、堆、跳表、布隆过滤器等。不含手写算法题
+topics:
+  - slug: data-structures.overview
+    name: 总览
+    description: 时间与空间复杂度、数组与链表
+  - slug: data-structures.hash
+    name: 哈希表
+    description: 哈希函数、冲突的解决方法、扩容
+  - slug: data-structures.trees
+    name: 树
+    description: 二叉搜索树、平衡二叉树、红黑树、B 树与 B+ 树
+  - slug: data-structures.heap
+    name: 栈、队列与堆
+    description: 栈和队列、优先队列、堆的实现
+  - slug: data-structures.others
+    name: 跳表与其他
+    description: 跳表、布隆过滤器、LRU 的实现

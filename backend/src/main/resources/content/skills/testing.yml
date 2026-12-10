@@ -1,0 +1,13 @@
+slug: testing
+name: 测试
+description: 软件测试：测试的分类、单元测试与 Mock、集成测试
+topics:
+  - slug: testing.overview
+    name: 总览
+    description: 测试金字塔，单元测试、集成测试、端到端测试的区别
+  - slug: testing.unit
+    name: 单元测试
+    description: JUnit、Mockito、该测什么、测试替身
+  - slug: testing.integration
+    name: 集成测试
+    description: Spring Boot Test、Testcontainers、测试数据怎么准备

@@ -1,0 +1,22 @@
+slug: collections
+name: 集合
+description: Java 集合框架：List、Map、Set、Queue 的实现和原理，以及 ConcurrentHashMap 等并发容器（面试里通常在集合问，所以归这里）
+topics:
+  - slug: collections.overview
+    name: 总览
+    description: 集合体系、各种集合怎么选、fail-fast 与 fail-safe、迭代器
+  - slug: collections.list
+    name: List
+    description: ArrayList 的扩容、LinkedList、和 Vector 的对比
+  - slug: collections.hashmap
+    name: HashMap
+    description: 底层结构、hash 的计算、put 流程、扩容、链表转红黑树、1.7 和 1.8 的区别、为什么线程不安全
+  - slug: collections.other-maps
+    name: 其他 Map 与 Set
+    description: LinkedHashMap 与 LRU、TreeMap、HashSet、Hashtable
+  - slug: collections.queue
+    name: Queue 与 Deque
+    description: ArrayDeque、PriorityQueue、栈和队列的用法
+  - slug: collections.concurrent
+    name: 并发容器
+    description: ConcurrentHashMap 的原理和演变、CopyOnWriteArrayList、BlockingQueue

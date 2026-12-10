@@ -1,0 +1,43 @@
+# 图谱：Java 后端（校招 / 实习）（决策 049 第 1 节）
+# 领域只用来分组；档位标在图谱和技能的关系上：REQUIRED 必会、COMMON 常考、BONUS 加分。
+# 技能的顺序就是技能页上的顺序。每个技能在 skills/ 下有一个同名文件。
+slug: java-backend
+name: Java 后端（校招 / 实习）
+domains:
+  - name: Java
+    skills:
+      - { slug: java-basics, tier: REQUIRED }
+      - { slug: collections, tier: REQUIRED }
+      - { slug: concurrency, tier: REQUIRED }
+      - { slug: jvm, tier: REQUIRED }
+  - name: 框架
+    skills:
+      - { slug: spring, tier: REQUIRED }
+      - { slug: mybatis, tier: BONUS }
+      - { slug: netty, tier: BONUS }
+  - name: 存储
+    skills:
+      - { slug: mysql, tier: REQUIRED }
+      - { slug: redis, tier: REQUIRED }
+  - name: 计算机基础
+    skills:
+      - { slug: network, tier: REQUIRED }
+      - { slug: os, tier: REQUIRED }
+      - { slug: data-structures, tier: COMMON }
+      - { slug: computer-organization, tier: BONUS }
+  - name: 分布式
+    skills:
+      - { slug: mq, tier: COMMON }
+      - { slug: distributed, tier: COMMON }
+      - { slug: microservices, tier: BONUS }
+  - name: 工程
+    skills:
+      - { slug: design-patterns, tier: COMMON }
+      - { slug: linux, tier: COMMON }
+      - { slug: git, tier: BONUS }
+      - { slug: docker, tier: BONUS }
+      - { slug: testing, tier: BONUS }
+      - { slug: cicd, tier: BONUS }
+  - name: 综合
+    skills:
+      - { slug: scenarios, tier: COMMON }

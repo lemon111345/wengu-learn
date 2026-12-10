@@ -1,0 +1,25 @@
+slug: redis
+name: Redis
+description: Redis：数据类型与底层结构、持久化、过期与淘汰、缓存问题、分布式锁与事务、主从哨兵集群
+topics:
+  - slug: redis.overview
+    name: 总览
+    description: Redis 为什么快、单线程与多线程、使用场景
+  - slug: redis.data-types
+    name: 数据类型与底层结构
+    description: 五种基本类型和常用的扩展类型、SDS、跳表、listpack、大 key 与热 key
+  - slug: redis.persistence
+    name: 持久化
+    description: RDB、AOF、混合持久化
+  - slug: redis.expiration
+    name: 过期与淘汰
+    description: 过期删除策略、内存淘汰策略
+  - slug: redis.cache-problems
+    name: 缓存问题
+    description: 缓存穿透、击穿、雪崩，缓存和数据库的一致性
+  - slug: redis.lock-transaction
+    name: 分布式锁与事务
+    description: SETNX、Redisson、Lua 脚本、Redis 事务
+  - slug: redis.ha
+    name: 高可用
+    description: 主从复制、哨兵、Cluster

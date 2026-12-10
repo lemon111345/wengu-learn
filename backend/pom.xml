@@ -74,6 +74,12 @@
 			<version>5.5.1</version>
 		</dependency>
 
+		<!-- 读官方内容（图谱、技能）的 YAML（决策 049 第 7 节）。spring-boot-starter 已经带着它，显式声明是因为代码直接用到；版本由 Spring Boot 管理 -->
+		<dependency>
+			<groupId>org.yaml</groupId>
+			<artifactId>snakeyaml</artifactId>
+		</dependency>
+
 		<!-- 注册登录，凭证放在服务端 Session 中，见 docs/decisions/022-登录凭证与认证.md -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

@@ -1,0 +1,16 @@
+slug: mybatis
+name: MyBatis
+description: MyBatis 和 MyBatis-Plus：架构、执行流程、映射与动态 SQL、缓存、Mapper 代理与插件
+topics:
+  - slug: mybatis.overview
+    name: 总览
+    description: 架构与核心组件、一次查询的执行流程、和 JPA / Hibernate 的对比
+  - slug: mybatis.mapping
+    name: 映射与动态 SQL
+    description: "#{} 与 ${} 的区别、动态 SQL、结果映射、分页"
+  - slug: mybatis.cache
+    name: 缓存
+    description: 一级缓存、二级缓存及其问题
+  - slug: mybatis.internals
+    name: 原理与插件
+    description: Mapper 接口怎么被代理、插件拦截器、延迟加载

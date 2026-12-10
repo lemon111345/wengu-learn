@@ -1,0 +1,19 @@
+slug: distributed
+name: 分布式理论
+description: 分布式系统的理论和通用方案：CAP 与 BASE、共识算法、分布式事务、分布式 ID 与分布式锁的方案对比、负载均衡
+topics:
+  - slug: distributed.overview
+    name: 总览
+    description: CAP、BASE、一致性模型
+  - slug: distributed.consensus
+    name: 共识算法
+    description: Paxos、Raft、ZAB
+  - slug: distributed.transaction
+    name: 分布式事务
+    description: 2PC、3PC、TCC、本地消息表、Seata 的事务模式
+  - slug: distributed.id-lock
+    name: 分布式 ID 与分布式锁
+    description: 雪花算法等分布式 ID 方案、基于数据库 / Redis / ZooKeeper 的分布式锁对比
+  - slug: distributed.load-balancing
+    name: 负载均衡与一致性哈希
+    description: 负载均衡算法、一致性哈希
