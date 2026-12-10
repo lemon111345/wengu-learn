@@ -19,6 +19,8 @@ export function nextReviewText(item: Pick<LibraryItem, 'mastery' | 'nextReview'>
   switch (item.mastery) {
     case 'NEW':
       return { text: '等待学习', warn: false }
+    case 'KNOWN':
+      return { text: '不再复习', warn: false }
     case 'SUSPENDED':
       return { text: '已暂停', warn: false }
     default:
@@ -55,6 +57,6 @@ export function pickResultText(result: PickResult): string {
   const parts: string[] = []
   if (result.added > 0) parts.push(`已加入今天 ${result.added} 个`)
   if (result.alreadyInToday > 0) parts.push(`${result.alreadyInToday} 个已经在今天的列表里`)
-  if (result.skipped > 0) parts.push(`${result.skipped} 个不是待学的（学过、暂停或只收录），没有加入`)
+  if (result.skipped > 0) parts.push(`${result.skipped} 个不是待学的（学过、已会、暂停或只收录），没有加入`)
   return parts.join('；')
 }

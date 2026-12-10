@@ -3,8 +3,11 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { fetchDrafts, type DraftSummary } from '@/api/drafts'
-import { fetchTodayPlan, type TodayPlan } from '@/api/plan'
+import { ElMessage } from 'element-plus'
+import { markKnownKnowledgePoints, resumeKnowledgePoints } from '@/api/knowledgePoints'
+import { fetchTodayPlan, type PlanItem, type TodayPlan } from '@/api/plan'
 import PageHeader from '@/components/PageHeader.vue'
+import UndoToast from '@/components/UndoToast.vue'
 import { useShortcut } from '@/shortcuts/useShortcut'
 import { formatStudyDate } from '@/utils/date'
 import { ApiError } from '@/api/http'
@@ -60,6 +63,43 @@ useShortcut('Enter', () => {
 function onDailyNewSaved() {
   void load()
 }
+
+// ---- 我会了（#150，决策 055） ----
+// 标为已会后重新取计划：空出的名额由下一道待学补上，规则在后端。底部提示带“撤销”，点错了能马上找回
+
+/** 底部的撤销提示，带上标记的知识点 */
+const knownNotice = ref<{ text: string; kpId: number } | null>(null)
+const marking = ref(false)
+
+async function markKnown(item: PlanItem) {
+  if (marking.value) {
+    return
+  }
+  marking.value = true
+  try {
+    await markKnownKnowledgePoints([item.kpId])
+    knownNotice.value = { text: `已标为已会：${item.title}`, kpId: item.kpId }
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '没有标记成功，请重试')
+  } finally {
+    marking.value = false
+  }
+}
+
+async function undoKnown() {
+  const notice = knownNotice.value
+  if (!notice) {
+    return
+  }
+  knownNotice.value = null
+  try {
+    await resumeKnowledgePoints([notice.kpId])
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '没有撤销成功，可以在知识库恢复')
+  }
+}
 </script>
 
 <template>
@@ -103,6 +143,8 @@ function onDailyNewSaved() {
           :pending="plan.newItems"
           :next-kp-id="next?.kpId"
           empty-text="今天没有新知识"
+          can-mark-known
+          @mark-known="markKnown"
         />
         <PlanList
           class="review-list"
@@ -123,6 +165,7 @@ function onDailyNewSaved() {
       />
     </aside>
   </div>
+  <UndoToast :notice="knownNotice" @undo="undoKnown" @close="knownNotice = null" />
 </template>
 
 <style scoped>

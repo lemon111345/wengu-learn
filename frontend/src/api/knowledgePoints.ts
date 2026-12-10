@@ -2,8 +2,8 @@
 import { get, patch, post } from './http'
 import type { KnowledgePointType, Rating } from './types'
 
-/** 掌握程度，对应后端的 Mastery。学过的按 FSRS 稳定性分四档，另有待学、暂停、只收录 */
-export type Mastery = 'SOLID' | 'FAMILIAR' | 'FAIR' | 'SHAKY' | 'NEW' | 'SUSPENDED' | 'RECORD_ONLY'
+/** 掌握程度，对应后端的 Mastery。学过的按 FSRS 稳定性分四档，另有待学、已会（#150）、暂停、只收录 */
+export type Mastery = 'SOLID' | 'FAMILIAR' | 'FAIR' | 'SHAKY' | 'NEW' | 'KNOWN' | 'SUSPENDED' | 'RECORD_ONLY'
 
 export type LibrarySort = 'ORDER' | 'MASTERY' | 'NEXT_REVIEW'
 export type SortDirection = 'ASC' | 'DESC'
@@ -64,7 +64,7 @@ export interface KnowledgePointDetail {
   id: number
   title: string
   type: KnowledgePointType
-  status: 'ACTIVE' | 'SUSPENDED'
+  status: 'ACTIVE' | 'SUSPENDED' | 'KNOWN'
   mastery: Mastery
   nextReview: NextReview | null
   summary: string
@@ -105,6 +105,12 @@ export function suspendKnowledgePoints(ids: number[]) {
   return post<void>('/api/knowledge-points/suspend', { ids })
 }
 
+/** 标为已会（#150，决策 055）：不再学、不再复习，复习进度不动；用 resumeKnowledgePoints 恢复 */
+export function markKnownKnowledgePoints(ids: number[]) {
+  return post<void>('/api/knowledge-points/mark-known', { ids })
+}
+
+/** 恢复复习：暂停的和已会的都恢复 */
 export function resumeKnowledgePoints(ids: number[]) {
   return post<void>('/api/knowledge-points/resume', { ids })
 }

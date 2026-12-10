@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// 收尾与评分（ui.md 5.4）：最后几条对话、AI 建议、四个评分按钮、“X月X日再见”、学习缺口（GapPanel）、接着问和下一个。
+// 收尾与评分（ui.md 5.4）：最后几条对话、AI 建议、四个评分按钮、“X月X日再见”和“我会了”（#150）、学习缺口（GapPanel）、接着问和下一个。
 // 评分页是每个知识点的中转站：主线是评分后按 Enter 进入下一个，支线是进入接着问、问完回到这里
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError } from '@/api/http'
+import { fetchKnowledgePoint, markKnownKnowledgePoints, resumeKnowledgePoints } from '@/api/knowledgePoints'
 import { fetchTodayPlan } from '@/api/plan'
 import {
   fetchRatingPreview,
@@ -79,8 +80,43 @@ const seeYou = computed(() => {
   return !locked && option.days <= 0 ? '今天再见' : `${formatMonthDay(option.date)}再见`
 })
 
+// ---- 我会了，不再出现（#150，决策 055） ----
+// 标了之后“X月X日再见”不再成立，就地换成“不会再出现了”和“撤销”（ui.md 5.4）。评分照常保存、照常能改
+const known = ref(false)
+const knownBusy = ref(false)
+
+/** 刷新或从接着问回来时，按知识点现在的状态显示；取不到就当没标过，不影响评分 */
+async function loadKnown() {
+  const kpId = props.session.kpId
+  if (kpId === null) {
+    return
+  }
+  try {
+    known.value = (await fetchKnowledgePoint(kpId)).status === 'KNOWN'
+  } catch {
+    // 忽略
+  }
+}
+
+async function setKnown(value: boolean) {
+  const kpId = props.session.kpId
+  if (kpId === null || knownBusy.value) {
+    return
+  }
+  knownBusy.value = true
+  try {
+    await (value ? markKnownKnowledgePoints : resumeKnowledgePoints)([kpId])
+    known.value = value
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : value ? '没有标记成功，请重试' : '没有撤销成功，请重试')
+  } finally {
+    knownBusy.value = false
+  }
+}
+
 onMounted(async () => {
   void loadSuggestion()
+  void loadKnown()
   if (!locked) {
     try {
       preview.value = await fetchRatingPreview(props.session.id)
@@ -219,8 +255,22 @@ useShortcut('Enter', () => void next())
     </section>
 
     <div v-if="chosen" class="see-you" :class="{ animate: justChosen }">
-      <span class="date">{{ seeYou }}</span>
-      <p>到时会换个角度问，重点问这次没掌握的地方。</p>
+      <template v-if="known">
+        <span class="date">不会再出现了</span>
+        <p>
+          已标为已会，可以在知识库恢复
+          <button type="button" class="text-btn" :disabled="knownBusy" @click="setKnown(false)">撤销</button>
+        </p>
+      </template>
+      <template v-else>
+        <span class="date">{{ seeYou }}</span>
+        <p>到时会换个角度问，重点问这次没掌握的地方。</p>
+        <p v-if="session.kpId !== null">
+          <button type="button" class="text-btn" :disabled="knownBusy" @click="setKnown(true)">
+            我会了，不再出现
+          </button>
+        </p>
+      </template>
     </div>
 
     <!-- 学习缺口（#31）：放在评分下面，“X月X日再见”紧跟着评分按钮；和评分互不影响，不用先评分 -->
@@ -371,6 +421,27 @@ h2 {
 .see-you p {
   color: var(--wg-text-muted);
   font-size: 14px;
+}
+
+/* “我会了，不再出现”和“撤销”：主色文字按钮 */
+.text-btn {
+  min-height: 36px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--wg-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.text-btn:hover {
+  color: var(--wg-primary-hover);
+}
+
+.text-btn:disabled {
+  color: var(--wg-text-muted);
+  cursor: default;
 }
 
 /* 本产品唯一的一处动效：选中后日期浮上来（ui.md 5.4）；用户设置了减少动效时不播放 */
