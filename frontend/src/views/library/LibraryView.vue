@@ -17,8 +17,10 @@ import {
   type LibrarySort,
   type LibraryView,
   type Mastery,
+  type SkillValue,
   type SortDirection,
 } from '@/api/knowledgePoints'
+import { fetchSkillGraph, type SkillGraph } from '@/api/skills'
 import { pickToday } from '@/api/plan'
 import type { KnowledgePointType } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
@@ -27,6 +29,7 @@ import DetailPanel from './DetailPanel.vue'
 import KnowledgeTable from './KnowledgeTable.vue'
 import LibraryFilters from './LibraryFilters.vue'
 import MergeDialog from './MergeDialog.vue'
+import SkillClassificationNotice from './SkillClassificationNotice.vue'
 import UndoToast from '@/components/UndoToast.vue'
 import { pickResultText } from './format'
 
@@ -35,6 +38,7 @@ const route = useRoute()
 
 const mastery = ref<Mastery | null>(null)
 const type = ref<KnowledgePointType | null>(null)
+const skill = ref<SkillValue | null>(null)
 const sort = ref<LibrarySort>('ORDER')
 const direction = ref<SortDirection>('ASC')
 
@@ -64,6 +68,7 @@ async function load() {
     const result = await fetchLibrary({
       mastery: mastery.value,
       type: type.value,
+      skill: skill.value,
       sort: sort.value,
       direction: direction.value,
     })
@@ -83,8 +88,25 @@ async function load() {
   }
 }
 
-onMounted(load)
-watch([mastery, type, sort, direction], load)
+/** 技能图谱（#140）：官方内容，打开页面时取一次，给筛选和详情的下拉框用。取不到时下拉框只有项目经历、其他 */
+const skillGraph = ref<SkillGraph | null>(null)
+
+onMounted(() => {
+  void load()
+  fetchSkillGraph().then(
+    (graph) => (skillGraph.value = graph),
+    () => {},
+  )
+})
+watch([mastery, type, skill, sort, direction], load)
+
+/** 后台分完技能（#140）：列表的技能筛选结果变了；详情没有没保存的修改时也重新取，免得还显示“还没分” */
+function onSkillsClassified() {
+  void load()
+  if (!panel.value?.dirty) {
+    void panel.value?.reload()
+  }
+}
 
 /** 点表头：学习顺序不分方向；“掌握”“下次复习”第一次升序，再点同一列反向 */
 function onSort(next: LibrarySort) {
@@ -185,15 +207,16 @@ async function pickChecked() {
 }
 
 // ---- 打乱待学顺序（#77） ----
-// 数量随类型筛选变化：筛选时只看得到一部分，而打乱的始终是全部待学的，所以按钮照常显示，弹窗不写数字
+// 数量随技能和类型筛选变化：筛选时只看得到一部分，而打乱的始终是全部待学的，所以按钮照常显示，弹窗不写数字
 const pendingCount = computed(() => library.value?.counts.NEW ?? 0)
-const canShuffle = computed(() => type.value !== null || pendingCount.value >= 2)
+const countsNarrowed = computed(() => type.value !== null || skill.value !== null)
+const canShuffle = computed(() => countsNarrowed.value || pendingCount.value >= 2)
 
 async function shufflePending() {
   if (busy.value) {
     return
   }
-  const target = type.value === null ? `${pendingCount.value} 个待学知识点` : '全部待学知识点'
+  const target = !countsNarrowed.value ? `${pendingCount.value} 个待学知识点` : '全部待学知识点'
   try {
     await ElMessageBox.confirm(
       `把 ${target}的顺序打乱？同一道题拆出的知识点仍然在一起，学过的不受影响。今天还没学的新知识也会跟着换，打乱后不能恢复。`,
@@ -308,11 +331,14 @@ const visibleItems = computed(() => {
   return keyword === '' ? items : items.filter((i) => i.title.toLowerCase().includes(keyword))
 })
 
-const filtered = computed(() => mastery.value !== null || type.value !== null || search.value.trim() !== '')
+const filtered = computed(
+  () => mastery.value !== null || type.value !== null || skill.value !== null || search.value.trim() !== '',
+)
 
 function clearFilters() {
   mastery.value = null
   type.value = null
+  skill.value = null
   search.value = ''
 }
 
@@ -369,7 +395,14 @@ onMounted(async () => {
   </div>
   <div v-else class="wg-page-body layout">
     <main class="main">
-      <LibraryFilters v-model:mastery="mastery" v-model:type="type" :counts="library.counts" />
+      <SkillClassificationNotice @done="onSkillsClassified" />
+      <LibraryFilters
+        v-model:mastery="mastery"
+        v-model:type="type"
+        v-model:skill="skill"
+        :counts="library.counts"
+        :graph="skillGraph"
+      />
       <!-- 批量操作条：勾选后出现（ui.md 5.9） -->
       <div v-if="checked.size > 0" class="batch-bar">
         <span class="batch-count">已选 {{ checked.size }} 个</span>
@@ -408,7 +441,7 @@ onMounted(async () => {
       </p>
     </main>
     <div v-if="selectedId !== null" class="side">
-      <DetailPanel ref="panel" :id="selectedId" @changed="load" @delete="(id) => remove([id])" />
+      <DetailPanel ref="panel" :id="selectedId" :graph="skillGraph" @changed="load" @delete="(id) => remove([id])" />
     </div>
   </div>
   <MergeDialog

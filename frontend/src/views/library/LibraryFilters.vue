@@ -1,15 +1,18 @@
 <script setup lang="ts">
-// 列表上方的筛选（ui.md 5.9）：左边是掌握程度的筛选按钮，带色点和数量；右边是类型下拉框。两者同时生效。
-// 数量由后端按类型筛选算好，切换类型时跟着变
+// 列表上方的筛选（ui.md 5.9）：左边是掌握程度的筛选按钮，带色点和数量；右边是技能（#140）和类型下拉框。
+// 几种筛选同时生效。数量由后端按技能和类型筛选算好，切换时跟着变
 import { computed } from 'vue'
-import type { Mastery } from '@/api/knowledgePoints'
+import type { Mastery, SkillValue } from '@/api/knowledgePoints'
+import type { SkillGraph } from '@/api/skills'
 import type { KnowledgePointType } from '@/api/types'
 import { masteryLabels, masteryOrder, typeLabels } from '@/utils/labels'
 import MasteryDot from './MasteryDot.vue'
+import { extraSkillOptions, skillGroups, UNCLASSIFIED } from './skillOptions'
 
-const props = defineProps<{ counts: Record<Mastery, number> | null }>()
+const props = defineProps<{ counts: Record<Mastery, number> | null; graph: SkillGraph | null }>()
 const mastery = defineModel<Mastery | null>('mastery', { required: true })
 const type = defineModel<KnowledgePointType | null>('type', { required: true })
+const skill = defineModel<SkillValue | null>('skill', { required: true })
 
 const allCount = computed(() =>
   props.counts ? masteryOrder.reduce((sum, m) => sum + props.counts![m], 0) : null,
@@ -21,6 +24,12 @@ const typeOptions = Object.entries(typeLabels) as [KnowledgePointType, string][]
 const typeValue = computed({
   get: () => type.value ?? '',
   set: (value: KnowledgePointType | '') => (type.value = value === '' ? null : value),
+})
+
+const skillOptionGroups = computed(() => (props.graph ? skillGroups(props.graph) : []))
+const skillValue = computed({
+  get: () => skill.value ?? '',
+  set: (value: SkillValue) => (skill.value = value === '' ? null : value),
 })
 </script>
 
@@ -42,17 +51,33 @@ const typeValue = computed({
         <MasteryDot :mastery="m" />{{ masteryLabels[m] }}<span class="n">{{ counts?.[m] ?? '' }}</span>
       </button>
     </div>
-    <!-- 值为空字符串时 el-select 当作没有选择，显示占位文字，所以占位文字也写“全部类型” -->
-    <el-select
-      v-model="typeValue"
-      class="type-select"
-      :class="{ on: type !== null }"
-      placeholder="全部类型"
-      aria-label="按类型筛选"
-    >
-      <el-option value="" label="全部类型" />
-      <el-option v-for="[value, label] in typeOptions" :key="value" :value="value" :label="label" />
-    </el-select>
+    <div class="selects">
+      <el-select
+        v-model="skillValue"
+        class="filter-select skill-select"
+        :class="{ on: skill !== null }"
+        placeholder="全部技能"
+        aria-label="按技能筛选"
+      >
+        <el-option value="" label="全部技能" />
+        <el-option-group v-for="group in skillOptionGroups" :key="group.label" :label="group.label">
+          <el-option v-for="o in group.options" :key="o.value" :value="o.value" :label="o.label" />
+        </el-option-group>
+        <el-option v-for="o in extraSkillOptions" :key="o.value" :value="o.value" :label="o.label" />
+        <el-option :value="UNCLASSIFIED" label="还没分" />
+      </el-select>
+      <!-- 值为空字符串时 el-select 当作没有选择，显示占位文字，所以占位文字也写“全部类型” -->
+      <el-select
+        v-model="typeValue"
+        class="filter-select"
+        :class="{ on: type !== null }"
+        placeholder="全部类型"
+        aria-label="按类型筛选"
+      >
+        <el-option value="" label="全部类型" />
+        <el-option v-for="[value, label] in typeOptions" :key="value" :value="value" :label="label" />
+      </el-select>
+    </div>
   </div>
 </template>
 
@@ -109,23 +134,33 @@ const typeValue = computed({
   box-shadow: inset 0 0 0 1.5px var(--wg-text);
 }
 
-.type-select {
+.selects {
+  display: flex;
+  gap: 8px;
+}
+
+.filter-select {
   width: 140px;
 }
 
-.type-select :deep(.el-select__wrapper) {
+/* 技能名比类型长（如“计算机网络”“微服务”） */
+.skill-select {
+  width: 150px;
+}
+
+.filter-select :deep(.el-select__wrapper) {
   min-height: 40px;
   border-radius: 999px;
   font-size: 14px;
 }
 
-/* “全部类型”是占位文字，但它是一个正常的选项，不用浅灰色 */
-.type-select :deep(.el-select__placeholder) {
+/* “全部技能”“全部类型”是占位文字，但它是一个正常的选项，不用浅灰色 */
+.filter-select :deep(.el-select__placeholder) {
   color: var(--wg-text);
 }
 
-/* 类型筛选生效时：主色描边和浅底（ui.md 5.9） */
-.type-select.on :deep(.el-select__wrapper) {
+/* 技能或类型筛选生效时：主色描边和浅底（ui.md 5.9） */
+.filter-select.on :deep(.el-select__wrapper) {
   background: var(--wg-primary-soft);
   box-shadow: 0 0 0 1px var(--wg-primary-line) inset;
 }

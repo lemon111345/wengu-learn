@@ -5,6 +5,15 @@ import type { KnowledgePointType, Rating } from './types'
 /** 掌握程度，对应后端的 Mastery。学过的按 FSRS 稳定性分四档，另有待学、已会（#150）、暂停、只收录 */
 export type Mastery = 'SOLID' | 'FAMILIAR' | 'FAIR' | 'SHAKY' | 'NEW' | 'KNOWN' | 'SUSPENDED' | 'RECORD_ONLY'
 
+/**
+ * 知识点的主技能（#140，决策 057）：官方技能的 slug、project（项目经历）、other（其他），
+ * 还没分时为 unclassified。unclassified 只能用来筛选，不能改成它
+ */
+export type SkillValue = string
+
+/** 谁分的技能：模型、用户、规则（个人经历归项目经历）、官方题；还没分时为 null */
+export type SkillSource = 'AI' | 'USER' | 'RULE' | 'TEMPLATE'
+
 export type LibrarySort = 'ORDER' | 'MASTERY' | 'NEXT_REVIEW'
 export type SortDirection = 'ASC' | 'DESC'
 
@@ -21,20 +30,22 @@ export interface LibraryItem {
   mastery: Mastery
   /** 只有学过的才有 */
   nextReview: NextReview | null
+  skill: SkillValue
 }
 
 export interface LibraryView {
   /** 全部知识点数，即“共 Y 个” */
   total: number
-  /** 各掌握程度的数量，只随类型筛选变化 */
+  /** 各掌握程度的数量，随技能和类型筛选变化，不随掌握程度筛选变化 */
   counts: Record<Mastery, number>
-  /** 两种筛选都生效、已排好序 */
+  /** 几种筛选都生效、已排好序 */
   items: LibraryItem[]
 }
 
 export interface LibraryQuery {
   mastery: Mastery | null
   type: KnowledgePointType | null
+  skill: SkillValue | null
   sort: LibrarySort
   direction: SortDirection
 }
@@ -74,6 +85,17 @@ export interface KnowledgePointDetail {
   /** 最近的在前，包括并进来的知识点的 */
   reviews: StudyRecord[]
   sources: SourceRef[]
+  skill: SkillValue
+  skillSource: SkillSource | null
+}
+
+/** 给知识点分技能的进度（#140，决策 057） */
+export interface SkillClassificationStatus {
+  /** 还没分技能的知识点数 */
+  unclassified: number
+  running: boolean
+  /** 上一次没分完的原因，没有时为 null；再开始分时清掉 */
+  error: string | null
 }
 
 export function fetchLibrary(query: LibraryQuery) {
@@ -84,6 +106,9 @@ export function fetchLibrary(query: LibraryQuery) {
   if (query.type) {
     params.set('type', query.type)
   }
+  if (query.skill) {
+    params.set('skill', query.skill)
+  }
   return get<LibraryView>(`/api/knowledge-points?${params}`)
 }
 
@@ -91,10 +116,18 @@ export function fetchKnowledgePoint(id: number) {
   return get<KnowledgePointDetail>(`/api/knowledge-points/${id}`)
 }
 
+export interface KnowledgePointChanges {
+  title?: string
+  type?: KnowledgePointType
+  summary?: string
+  /** 改技能不留修改记录，改后来源为 USER */
+  skill?: SkillValue
+}
+
 /** 编辑：只改传了的字段，没有改动时后端什么也不做 */
 export function updateKnowledgePoint(
   id: number,
-  changes: { title?: string; type?: KnowledgePointType; summary?: string },
+  changes: KnowledgePointChanges,
 ) {
   return patch<void>(`/api/knowledge-points/${id}`, changes)
 }
@@ -132,4 +165,14 @@ export function shufflePendingKnowledgePoints() {
 /** 合并，不能撤销 */
 export function mergeKnowledgePoints(primaryId: number, mergedIds: number[]) {
   return post<void>('/api/knowledge-points/merge', { primaryId, mergedIds })
+}
+
+/** 查分技能的进度，不会开始分 */
+export function fetchSkillClassification() {
+  return get<SkillClassificationStatus>('/api/knowledge-points/skill-classification')
+}
+
+/** 在后台给所有还没分的知识点分技能，立刻返回进度；已经在分时不会重复开始 */
+export function startSkillClassification() {
+  return post<SkillClassificationStatus>('/api/knowledge-points/skill-classification')
 }

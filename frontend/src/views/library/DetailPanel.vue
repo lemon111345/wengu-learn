@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 右侧详情（ui.md 5.9）：掌握程度和下次复习；标题、类型、要点可编辑；学习记录、来源；
+// 右侧详情（ui.md 5.9）：掌握程度和下次复习；标题、类型、技能（#140）、要点可编辑；学习记录、来源；
 // 保存修改、暂停或恢复复习、标为已会（#150）、删除。
 // 编辑先改在本地副本上，“保存修改”时一起提交。“恢复 AI 版本”只把原文填回编辑框，保存后才生效（决策 029）。
 // 删除由页面处理：批量删除也要撤销，两处共用一个撤销提示
@@ -13,8 +13,10 @@ import {
   resumeKnowledgePoints,
   suspendKnowledgePoints,
   updateKnowledgePoint,
+  type KnowledgePointChanges,
   type KnowledgePointDetail,
 } from '@/api/knowledgePoints'
+import type { SkillGraph } from '@/api/skills'
 import { pickToday } from '@/api/plan'
 import type { KnowledgePointType } from '@/api/types'
 import { formatMonthDay } from '@/utils/date'
@@ -22,10 +24,12 @@ import { masteryLabels, typeLabels } from '@/utils/labels'
 import MasteryDot from './MasteryDot.vue'
 import ReferenceAnswer from '@/views/history/ReferenceAnswer.vue'
 import { nextReviewText, pickResultText, sourceText, studyRecordText } from './format'
+import { extraSkillOptions, skillGroups, UNCLASSIFIED } from './skillOptions'
 
-const props = defineProps<{ id: number }>()
+/** graph：技能图谱，由页面取一次传进来；还没取到时技能下拉框只有项目经历和其他 */
+const props = defineProps<{ id: number; graph: SkillGraph | null }>()
 const emit = defineEmits<{
-  /** 保存、暂停、恢复之后：列表中的标题、类型、掌握程度可能变了 */
+  /** 保存、暂停、恢复之后：列表中的标题、类型、技能、掌握程度可能变了 */
   changed: []
   delete: [id: number]
 }>()
@@ -34,13 +38,21 @@ const router = useRouter()
 const detail = ref<KnowledgePointDetail | null>(null)
 const loadError = ref<string | null>(null)
 const busy = ref(false)
-const form = reactive<{ title: string; type: KnowledgePointType; summary: string }>({
+/** skill 为空字符串表示还没分：下拉框显示占位文字“还没分”，不能选成它 */
+const form = reactive<{ title: string; type: KnowledgePointType; skill: string; summary: string }>({
   title: '',
   type: 'CONCEPT',
+  skill: '',
   summary: '',
 })
 
 const typeOptions = Object.entries(typeLabels) as [KnowledgePointType, string][]
+const skillOptionGroups = computed(() => (props.graph ? skillGroups(props.graph) : []))
+
+/** 后端的技能换成下拉框的值 */
+function formSkill(d: KnowledgePointDetail) {
+  return d.skill === UNCLASSIFIED ? '' : d.skill
+}
 
 // 快速切换知识点时，只用最后一次请求的结果
 let latestRequest = 0
@@ -56,6 +68,7 @@ async function load() {
     loadError.value = null
     form.title = result.title
     form.type = result.type
+    form.skill = formSkill(result)
     form.summary = result.summary
   } catch (e) {
     if (request === latestRequest) {
@@ -84,7 +97,10 @@ const dirty = computed(() => {
   const d = detail.value
   return (
     d !== null &&
-    (form.title.trim() !== d.title || form.type !== d.type || form.summary.trim() !== d.summary.trim())
+    (form.title.trim() !== d.title ||
+      form.type !== d.type ||
+      form.skill !== formSkill(d) ||
+      form.summary.trim() !== d.summary.trim())
   )
 })
 
@@ -137,10 +153,12 @@ function save() {
     return
   }
   // 只传改了的字段（PATCH 语义），后端只在确实有改动时留快照
-  const changes: { title?: string; type?: KnowledgePointType; summary?: string } = {}
+  const changes: KnowledgePointChanges = {}
   if (form.title.trim() !== d.title) changes.title = form.title
   if (form.type !== d.type) changes.type = form.type
   if (form.summary.trim() !== d.summary.trim()) changes.summary = form.summary
+  // 只在改了时才传：后端把传了的技能记为用户改的（决策 057）
+  if (form.skill !== formSkill(d) && form.skill !== '') changes.skill = form.skill
   void run(() => updateKnowledgePoint(d.id, changes), '已保存', '没有保存成功，请重试')
 }
 
@@ -215,6 +233,16 @@ async function pick() {
         <label for="detail-type">类型</label>
         <el-select id="detail-type" v-model="form.type">
           <el-option v-for="[value, label] in typeOptions" :key="value" :value="value" :label="label" />
+        </el-select>
+      </div>
+
+      <div class="field">
+        <label for="detail-skill">技能</label>
+        <el-select id="detail-skill" v-model="form.skill" placeholder="还没分">
+          <el-option-group v-for="group in skillOptionGroups" :key="group.label" :label="group.label">
+            <el-option v-for="o in group.options" :key="o.value" :value="o.value" :label="o.label" />
+          </el-option-group>
+          <el-option v-for="o in extraSkillOptions" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
       </div>
 
