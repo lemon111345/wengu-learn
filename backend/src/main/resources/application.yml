@@ -61,8 +61,8 @@ wengu:
     # 全局的 WENGU_LLM_TIMEOUT（180 秒）不够用。抽取在后台执行，不占用请求
     timeout: ${WENGU_CODE_EXTRACTION_TIMEOUT:10m}
   skill-classification:
-    # 确认草稿后自动在后台给新知识点分技能（#140，决策 057）。只在测试里关掉：确认草稿的测试很多，不需要都去调模型
-    on-confirm: true
+    # 确认草稿、改了技能之后，自动在后台分技能和主题（#140、#157，决策 057、058）。只在测试里关掉：这些测试很多，不需要都去调模型
+    auto-start: true
 
 server:
   port: 8080

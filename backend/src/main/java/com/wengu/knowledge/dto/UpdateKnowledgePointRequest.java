@@ -8,11 +8,19 @@ package com.wengu.knowledge.dto;
  * @param type    类型；改成或改离只收录的类型时，调度状态的处理见 KnowledgePointService.update
  * @param summary 要点，去掉首尾空白后不能为空
  * @param skill   主技能：官方技能的 slug、project 或 other（#140，决策 057）。和现在不同时才算改，改后来源记为用户
+ * @param topic   主题：改后的主技能下的主题 slug，或 none（没分主题）（#157，决策 058）。和现在不同时才算改，改后来源记为用户。
+ *                改了技能、没传主题的，主题清空，后台在新技能里重新选
  */
-public record UpdateKnowledgePointRequest(String title, KnowledgePointType type, String summary, String skill) {
+public record UpdateKnowledgePointRequest(String title, KnowledgePointType type, String summary, String skill,
+                                          String topic) {
 
-    /** 不改技能 */
+    /** 不改技能和主题 */
     public UpdateKnowledgePointRequest(String title, KnowledgePointType type, String summary) {
-        this(title, type, summary, null);
+        this(title, type, summary, null, null);
+    }
+
+    /** 不改主题 */
+    public UpdateKnowledgePointRequest(String title, KnowledgePointType type, String summary, String skill) {
+        this(title, type, summary, skill, null);
     }
 }

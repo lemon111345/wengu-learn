@@ -20,6 +20,7 @@ import com.wengu.knowledge.entity.KpCode;
 import com.wengu.knowledge.entity.KpRevision;
 import com.wengu.knowledge.entity.KpSource;
 import com.wengu.knowledge.entity.SkillSource;
+import com.wengu.knowledge.entity.TopicSource;
 import com.wengu.knowledge.mapper.ExtractionDraftItemMapper;
 import com.wengu.knowledge.mapper.ExtractionDraftMapper;
 import com.wengu.knowledge.mapper.KnowledgePointMapper;
@@ -27,6 +28,7 @@ import com.wengu.knowledge.mapper.KpCodeMapper;
 import com.wengu.knowledge.mapper.KpRevisionMapper;
 import com.wengu.knowledge.mapper.KpSourceMapper;
 import com.wengu.review.service.ReviewService;
+import com.wengu.skill.dto.Skill;
 import com.wengu.skill.service.SkillService;
 import com.wengu.source.dto.CodeFileContent;
 import com.wengu.source.dto.SourceQuestion;
@@ -42,6 +44,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.HashMap;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -72,11 +75,13 @@ public class KnowledgePointService {
     private final KpCodeMapper kpCodeMapper;
     private final JsonMapper jsonMapper;
     private final SkillService skillService;
+    private final SkillClassificationService skillClassificationService;
 
     public KnowledgePointService(KnowledgePointMapper knowledgePointMapper, KpSourceMapper kpSourceMapper,
                                  KpRevisionMapper revisionMapper, ExtractionDraftItemMapper draftItemMapper, ExtractionDraftMapper draftMapper,
                                  ReviewService reviewService, SourceService sourceService, Clock clock,
-                                 KpCodeMapper kpCodeMapper, JsonMapper jsonMapper, SkillService skillService) {
+                                 KpCodeMapper kpCodeMapper, JsonMapper jsonMapper, SkillService skillService,
+                                 SkillClassificationService skillClassificationService) {
         this.knowledgePointMapper = knowledgePointMapper;
         this.kpSourceMapper = kpSourceMapper;
         this.revisionMapper = revisionMapper;
@@ -88,6 +93,7 @@ public class KnowledgePointService {
         this.kpCodeMapper = kpCodeMapper;
         this.jsonMapper = jsonMapper;
         this.skillService = skillService;
+        this.skillClassificationService = skillClassificationService;
     }
 
     /**
@@ -346,7 +352,7 @@ public class KnowledgePointService {
     }
 
     /**
-     * 编辑标题、类型、要点（#25）和主技能（#140），只改传了的字段。
+     * 编辑标题、类型、要点（#25）、主技能（#140）和主题（#157），只改传了的字段。
      * 内容（标题、类型、要点）确实有改动时，先把修改前的内容存一份快照（kp_revision），再更新。
      * <p>
      * 改类型时的调度状态（决策 029）：
@@ -356,9 +362,15 @@ public class KnowledgePointService {
      * </ul>
      * 主技能（决策 049 第 5 节、决策 057）：和现在不同时才算改，改后来源记为 USER，以后重新分类不会覆盖。
      * 前端整份提交表单，没动过的技能和现在相同，不会把 AI 分的变成 USER。技能不是内容，不留修改记录。
+     * <p>
+     * 主题（决策 056、058）同理，要属于改后的主技能。改了技能时：
+     * <ul>
+     *   <li>同时传了主题：主题来源记为 USER</li>
+     *   <li>没传主题：原来的主题属于旧技能，清空；新技能是官方技能的，事务提交后在后台重新选</li>
+     * </ul>
      *
      * @throws BusinessException 知识点不存在、不属于这个用户或已删除时为 NOT_FOUND；
-     *                           标题或要点为空、标题过长、技能不存在时为 BAD_REQUEST
+     *                           标题或要点为空、标题过长、技能不存在、主题不属于改后的技能时为 BAD_REQUEST
      */
     @Transactional
     public void update(long userId, long kpId, UpdateKnowledgePointRequest request) {
@@ -371,7 +383,14 @@ public class KnowledgePointService {
         }
         boolean contentChanged = !title.equals(kp.getTitle()) || type != kp.getType() || !summary.equals(kp.getSummary());
         boolean skillChanged = request.skill() != null && !request.skill().equals(SkillValue.of(kp, skillService));
-        if (!contentChanged && !skillChanged) {
+        // 改后的主技能对应的官方技能；项目经历、其他、还没分的没有主题
+        Optional<Skill> skill = skillChanged ? skillService.find(request.skill()) : TopicValue.skillOf(kp, skillService);
+        if (request.topic() != null && skill.filter(s -> TopicValue.isAssignable(request.topic(), s)).isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "这个技能下没有这个主题：" + request.topic());
+        }
+        boolean topicChanged = request.topic() != null
+                && (skillChanged || !request.topic().equals(TopicValue.of(kp, skillService)));
+        if (!contentChanged && !skillChanged && !topicChanged) {
             // 没有改动不留记录，前端可以放心地整份提交
             return;
         }
@@ -392,7 +411,17 @@ public class KnowledgePointService {
             update.set(KnowledgePoint::getSkillSlug, SkillValue.toSlug(request.skill()))
                     .set(KnowledgePoint::getSkillSource, SkillSource.USER);
         }
+        if (topicChanged) {
+            update.set(KnowledgePoint::getTopicSlug, TopicValue.toSlug(request.topic()))
+                    .set(KnowledgePoint::getTopicSource, TopicSource.USER);
+        } else if (skillChanged) {
+            update.set(KnowledgePoint::getTopicSlug, null)
+                    .set(KnowledgePoint::getTopicSource, null);
+        }
         knowledgePointMapper.update(update);
+        if (skillChanged && !topicChanged && skill.isPresent()) {
+            skillClassificationService.onSkillChanged(userId);
+        }
     }
 
     private static String validTitle(String title) {

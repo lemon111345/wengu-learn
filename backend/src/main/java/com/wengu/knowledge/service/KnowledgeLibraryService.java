@@ -186,12 +186,15 @@ public class KnowledgeLibraryService {
         ExtractionDraftItem own = kp.getDraftItemId() == null ? null : draftItems.get(kp.getDraftItemId());
         String aiSummary = own == null ? null : own.getSummary();
         boolean edited = aiSummary != null && !aiSummary.strip().equals(kp.getSummary().strip());
+        // 没有主题的（项目经历、其他、还没分技能，或者技能已经不在图谱里）不给来源
+        String topic = TopicValue.of(kp, skillService);
 
         return new KnowledgePointDetail(kp.getId(), kp.getTitle(), kp.getType(), kp.getStatus(), mastery,
                 nextReview(mastery, card, today, settings), kp.getSummary(), aiSummary, edited,
                 studyRecords(userId, kpId, merged, settings),
                 sources(userId, kpId, draftItems.values(), merged.stream().map(KnowledgePoint::getId).toList()),
-                SkillValue.of(kp, skillService), kp.getSkillSource());
+                SkillValue.of(kp, skillService), kp.getSkillSource(),
+                topic, topic == null ? null : kp.getTopicSource());
     }
 
     /** 学习记录，最近的在前；并进来的知识点的记录带上它的标题 */

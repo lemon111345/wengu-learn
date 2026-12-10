@@ -96,7 +96,9 @@ class KnowledgePointControllerTest {
                 .andExpect(jsonPath("$.data.reviews").isArray())
                 .andExpect(jsonPath("$.data.sources").isArray())
                 .andExpect(jsonPath("$.data.skill").value("unclassified"))
-                .andExpect(jsonPath("$.data.skillSource").isEmpty());
+                .andExpect(jsonPath("$.data.skillSource").isEmpty())
+                .andExpect(jsonPath("$.data.topic").isEmpty())
+                .andExpect(jsonPath("$.data.topicSource").isEmpty());
 
         mockMvc.perform(get("/api/knowledge-points/" + Long.MAX_VALUE).session(login))
                 .andExpect(status().isNotFound())
@@ -117,12 +119,14 @@ class KnowledgePointControllerTest {
     void 改技能() throws Exception {
         mockMvc.perform(patch("/api/knowledge-points/" + kpId).session(login).with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"skill\":\"concurrency\"}"))
+                        .content("{\"skill\":\"concurrency\",\"topic\":\"concurrency.jmm\"}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/knowledge-points/" + kpId).session(login))
                 .andExpect(jsonPath("$.data.skill").value("concurrency"))
-                .andExpect(jsonPath("$.data.skillSource").value("USER"));
+                .andExpect(jsonPath("$.data.skillSource").value("USER"))
+                .andExpect(jsonPath("$.data.topic").value("concurrency.jmm"))
+                .andExpect(jsonPath("$.data.topicSource").value("USER"));
     }
 
     @Test
@@ -132,7 +136,8 @@ class KnowledgePointControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.unclassified").value(1))
                 .andExpect(jsonPath("$.data.running").value(false))
-                .andExpect(jsonPath("$.data.error").isEmpty());
+                .andExpect(jsonPath("$.data.error").isEmpty())
+                .andExpect(jsonPath("$.data.topicUnclassified").value(0));
     }
 
     @Test
