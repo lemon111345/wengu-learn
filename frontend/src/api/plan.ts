@@ -63,7 +63,7 @@ export interface PickResult {
   added: number
   /** 本来就在今天的新学列表里的 */
   alreadyInToday: number
-  /** 不是待学的，没有加入：学过的、暂停的、只收录的 */
+  /** 不是待学的，没有加入：学过的、已会的、暂停的、只收录的 */
   skipped: number
 }
 

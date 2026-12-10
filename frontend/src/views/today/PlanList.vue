@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 新学或复习列表（ui.md 5.2）：今天已完成的在前，显示对勾、灰色标题和评分，点开回顾，“答法”就地展开参考答法（#111）；
-// 后面是还没学的，点一行就学这一个
+// 后面是还没学的，点一行就学这一个；新学列表还没学的行右侧有“我会了”（#150，决策 055），由今天页处理
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { CompletedItem, PlanItem } from '@/api/plan'
@@ -15,7 +15,10 @@ defineProps<{
   nextKpId?: number
   /** 两个列表都为空时的说明 */
   emptyText: string
+  /** 还没学的行是否显示“我会了”：只有新学列表显示，到期的复习要先复习一次 */
+  canMarkKnown?: boolean
 }>()
+const emit = defineEmits<{ markKnown: [item: PlanItem] }>()
 
 /** 展开了参考答法的那一行，同时只展开一行 */
 const openKpId = ref<number | null>(null)
@@ -81,12 +84,16 @@ function toggle(kpId: number) {
           :session-id="item.sessionId"
         />
       </li>
-      <li v-for="item in pending" :key="item.kpId">
-        <!-- 用链接而不是点击事件：Tab 和 Enter 直接可用；焦点在链接上时，页面的 Enter 快捷键不生效，进的是这一行 -->
-        <RouterLink class="row pick" :to="`/study/${item.kpId}`">
-          <span class="title" :class="{ next: item.kpId === nextKpId }">{{ item.title }}</span>
-          <span class="tag">{{ typeLabels[item.type] }}</span>
-        </RouterLink>
+      <li v-for="item in pending" :key="item.kpId" class="pending-item">
+        <div class="line">
+          <!-- 用链接而不是点击事件：Tab 和 Enter 直接可用；焦点在链接上时，页面的 Enter 快捷键不生效，进的是这一行 -->
+          <RouterLink class="row pick" :to="`/study/${item.kpId}`">
+            <span class="title" :class="{ next: item.kpId === nextKpId }">{{ item.title }}</span>
+            <span class="tag">{{ typeLabels[item.type] }}</span>
+          </RouterLink>
+          <!-- 按钮放在链接外面，点它不会进入学习；一直显示，手机上没有悬停 -->
+          <button v-if="canMarkKnown" type="button" class="known-btn" @click="emit('markKnown', item)">我会了</button>
+        </div>
       </li>
     </ul>
     <p v-else class="empty">{{ emptyText }}</p>
@@ -128,18 +135,38 @@ ul {
   border-bottom: 1px solid var(--wg-border);
 }
 
-/* 已完成的一行：分隔线画在整条上，展开的答法也在线的上面 */
-.done-item {
+/* 已完成的一行：分隔线画在整条上，展开的答法也在线的上面。还没学的一行（链接加“我会了”）同样 */
+.done-item,
+.pending-item {
   border-bottom: 1px solid var(--wg-border);
 }
 
-.done-line {
+.done-line,
+.line {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.done-line .row {
+/* “我会了”：灰色文字按钮，不抢标题的注意力；高 44 是手指能点准的大小 */
+.known-btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--wg-text-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.known-btn:hover {
+  color: var(--wg-primary-hover);
+}
+
+.done-line .row,
+.line .row {
   flex: 1;
   min-width: 0;
   border-bottom: none;

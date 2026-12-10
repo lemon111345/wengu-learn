@@ -8,6 +8,7 @@ import { ApiError } from '@/api/http'
 import {
   deleteKnowledgePoints,
   fetchLibrary,
+  markKnownKnowledgePoints,
   mergeKnowledgePoints,
   restoreKnowledgePoints,
   resumeKnowledgePoints,
@@ -26,7 +27,7 @@ import DetailPanel from './DetailPanel.vue'
 import KnowledgeTable from './KnowledgeTable.vue'
 import LibraryFilters from './LibraryFilters.vue'
 import MergeDialog from './MergeDialog.vue'
-import UndoToast from './UndoToast.vue'
+import UndoToast from '@/components/UndoToast.vue'
 import { pickResultText } from './format'
 
 const router = useRouter()
@@ -136,8 +137,8 @@ function reloadPanelIf(ids: number[]) {
 }
 
 /**
- * 批量暂停、批量恢复共用：对勾选的知识点调用接口，成功后取消勾选并重新取列表。
- * 两个按钮一直显示（#78）：恢复本来没暂停的、暂停已经暂停的，后端都直接成功，所以勾选里混着两种也没关系
+ * 批量暂停、标为已会（#150）、恢复共用：对勾选的知识点调用接口，成功后取消勾选并重新取列表。
+ * 三个按钮一直显示（#78）：恢复本来就正常的、暂停已经暂停的，后端都直接成功，所以勾选里混着几种状态也没关系
  */
 async function setStatusChecked(action: (ids: number[]) => Promise<unknown>, done: string, failed: string) {
   const ids = [...checked.value.keys()]
@@ -159,6 +160,7 @@ async function setStatusChecked(action: (ids: number[]) => Promise<unknown>, don
 }
 
 const suspendChecked = () => setStatusChecked(suspendKnowledgePoints, '已暂停', '没有暂停成功，请重试')
+const markKnownChecked = () => setStatusChecked(markKnownKnowledgePoints, '已标为已会', '没有标记成功，请重试')
 const resumeChecked = () => setStatusChecked(resumeKnowledgePoints, '已恢复', '没有恢复成功，请重试')
 
 /**
@@ -377,6 +379,7 @@ onMounted(async () => {
             合并
           </button>
           <button type="button" class="batch-btn" :disabled="busy" @click="suspendChecked">暂停复习</button>
+          <button type="button" class="batch-btn" :disabled="busy" @click="markKnownChecked">我会了</button>
           <button type="button" class="batch-btn" :disabled="busy" @click="resumeChecked">恢复复习</button>
           <button type="button" class="batch-btn danger" :disabled="busy" @click="remove([...checked.keys()])">
             删除

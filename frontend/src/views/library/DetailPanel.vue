@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 右侧详情（ui.md 5.9）：掌握程度和下次复习；标题、类型、要点可编辑；学习记录、来源；
-// 保存修改、暂停或恢复复习、删除。
+// 保存修改、暂停或恢复复习、标为已会（#150）、删除。
 // 编辑先改在本地副本上，“保存修改”时一起提交。“恢复 AI 版本”只把原文填回编辑框，保存后才生效（决策 029）。
 // 删除由页面处理：批量删除也要撤销，两处共用一个撤销提示
 import { computed, reactive, ref, watch } from 'vue'
@@ -9,6 +9,7 @@ import { ElMessage } from 'element-plus'
 import { ApiError } from '@/api/http'
 import {
   fetchKnowledgePoint,
+  markKnownKnowledgePoints,
   resumeKnowledgePoints,
   suspendKnowledgePoints,
   updateKnowledgePoint,
@@ -95,6 +96,9 @@ const summaryEdited = computed(() => {
 
 const nextLabel = computed(() => {
   const d = detail.value
+  if (d?.mastery === 'KNOWN') {
+    return '不再复习'
+  }
   return d?.nextReview ? `下次复习：${nextReviewText(d).text}` : ''
 })
 
@@ -140,16 +144,20 @@ function save() {
   void run(() => updateKnowledgePoint(d.id, changes), '已保存', '没有保存成功，请重试')
 }
 
-function toggleSuspend() {
-  const d = detail.value
-  if (!d) {
-    return
-  }
-  if (d.status === 'SUSPENDED') {
-    void run(() => resumeKnowledgePoints([d.id]), '已恢复复习', '没有恢复成功，请重试')
-  } else {
-    void run(() => suspendKnowledgePoints([d.id]), '已暂停复习', '没有暂停成功，请重试')
-  }
+/**
+ * 次按钮按状态变化（ui.md 5.9，#150）：正常的是“暂停复习”“我会了”，暂停的是“恢复复习”“我会了”，
+ * 已会的只有“恢复复习”（已会不复习，再暂停没有意义，侧栏也放不下三个按钮）。暂停和已会互斥，恢复对两者都有效（决策 055）
+ */
+function resume(id: number) {
+  void run(() => resumeKnowledgePoints([id]), '已恢复复习', '没有恢复成功，请重试')
+}
+
+function suspend(id: number) {
+  void run(() => suspendKnowledgePoints([id]), '已暂停复习', '没有暂停成功，请重试')
+}
+
+function markKnown(id: number) {
+  void run(() => markKnownKnowledgePoints([id]), '已标为已会', '没有标记成功，请重试')
 }
 
 /**
@@ -268,9 +276,9 @@ async function pick() {
 
       <div class="actions divided">
         <el-button type="primary" :disabled="!dirty" :loading="busy && dirty" @click="save">保存修改</el-button>
-        <el-button :disabled="busy" @click="toggleSuspend">
-          {{ detail.status === 'SUSPENDED' ? '恢复复习' : '暂停复习' }}
-        </el-button>
+        <el-button v-if="detail.status === 'ACTIVE'" :disabled="busy" @click="suspend(detail.id)">暂停复习</el-button>
+        <el-button v-else :disabled="busy" @click="resume(detail.id)">恢复复习</el-button>
+        <el-button v-if="detail.status !== 'KNOWN'" :disabled="busy" @click="markKnown(detail.id)">我会了</el-button>
         <button type="button" class="danger" :disabled="busy" @click="emit('delete', detail.id)">删除</button>
       </div>
     </template>
