@@ -74,7 +74,14 @@ public class KnowledgePointController {
         return Result.ok();
     }
 
-    /** 恢复复习（批量）。 */
+    /** 标为已会（批量，#150）：不再学、不再复习，复习进度不动；用 /resume 恢复。 */
+    @PostMapping("/mark-known")
+    public Result<Void> markKnown(@RequestBody KnowledgePointIdsRequest request) {
+        knowledgePointService.markKnown(currentUser.id(), request.ids());
+        return Result.ok();
+    }
+
+    /** 恢复复习（批量）：暂停的和已会的都恢复。 */
     @PostMapping("/resume")
     public Result<Void> resume(@RequestBody KnowledgePointIdsRequest request) {
         knowledgePointService.resume(currentUser.id(), request.ids());

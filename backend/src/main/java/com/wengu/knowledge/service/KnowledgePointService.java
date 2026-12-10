@@ -406,7 +406,17 @@ public class KnowledgePointService {
         setStatus(userId, ids, KnowledgePointStatus.SUSPENDED);
     }
 
-    /** 恢复复习，规则同 {@link #suspend}。 */
+    /**
+     * 标为已会（#150，决策 055）：不再进每日计划，调度状态和学习记录不动。已经是已会的照样成功，
+     * 暂停的直接变成已会（两者互斥）。今天新学里的题标掉后，每日计划会用下一道待学补上名额。
+     * 规则同 {@link #suspend}。
+     */
+    @Transactional
+    public void markKnown(long userId, Collection<Long> ids) {
+        setStatus(userId, ids, KnowledgePointStatus.KNOWN);
+    }
+
+    /** 恢复复习：暂停的和已会的都改回正常，规则同 {@link #suspend}。 */
     @Transactional
     public void resume(long userId, Collection<Long> ids) {
         setStatus(userId, ids, KnowledgePointStatus.ACTIVE);

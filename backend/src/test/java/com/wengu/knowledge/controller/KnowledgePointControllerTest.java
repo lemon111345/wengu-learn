@@ -194,6 +194,18 @@ class KnowledgePointControllerTest {
     }
 
     @Test
+    void 标为已会_恢复() throws Exception {
+        postIds("mark-known", kpId, 200);
+        assertThat(knowledgePointMapper.selectById(kpId).getStatus()).isEqualTo(KnowledgePointStatus.KNOWN);
+
+        postIds("resume", kpId, 200);
+        assertThat(knowledgePointMapper.selectById(kpId).getStatus()).isEqualTo(KnowledgePointStatus.ACTIVE);
+
+        postIds("delete", kpId, 200);
+        postIds("mark-known", kpId, 404);
+    }
+
+    @Test
     void 没有选择知识点时返回400() throws Exception {
         mockMvc.perform(post("/api/knowledge-points/delete").session(login).with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)

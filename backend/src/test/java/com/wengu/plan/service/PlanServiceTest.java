@@ -44,6 +44,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -489,6 +490,65 @@ class PlanServiceTest {
         assertThat(titles(plan.newItems())).containsExactly("正常的新知识");
         // 知识点总数算暂停的，不算其他用户的
         assertThat(plan.knowledgePointCount()).isEqualTo(4);
+    }
+
+    /** 知识库或今天页标为已会（#150，决策 055）：只改 status */
+    private void markKnown(KnowledgePoint kp) {
+        knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
+                .set(KnowledgePoint::getStatus, KnowledgePointStatus.KNOWN)
+                .eq(KnowledgePoint::getId, kp.getId()));
+    }
+
+    @Test
+    void 已会的不在复习和新学里() {
+        reviewedKp(1, "已会的复习", 1, NOW, KnowledgePointStatus.KNOWN);
+        newKp(1, "已会的新知识", 2, KnowledgePointStatus.KNOWN);
+        reviewedKp("正常的复习", 3, NOW);
+        newKp("正常的新知识", 4);
+
+        TodayPlan plan = planService.today(1);
+
+        assertThat(titles(plan.reviews())).containsExactly("正常的复习");
+        assertThat(titles(plan.newItems())).containsExactly("正常的新知识");
+    }
+
+    @Test
+    void 今天新学里的题标成已会_下一道待学补上名额() {
+        List<KnowledgePoint> kps = new ArrayList<>();
+        for (int i = 1; i <= 4; i++) {
+            kps.add(newKp("新知识 " + i, i));
+        }
+        assertThat(titles(planService.today(1).newItems())).containsExactly("新知识 1", "新知识 2", "新知识 3");
+
+        markKnown(kps.get(1));
+
+        assertThat(titles(planService.today(1).newItems())).containsExactly("新知识 1", "新知识 3", "新知识 4");
+    }
+
+    @Test
+    void 只标已会_一道没学_不算当天完成() {
+        settingsService.update(1, new UpdateSettingsRequest(null, null, 1));
+        KnowledgePoint first = newKp("新知识", 1);
+
+        markKnown(first);
+        TodayPlan plan = planService.today(1);
+
+        assertThat(plan.newItems()).isEmpty();
+        assertThat(plan.reviews()).isEmpty();
+        assertThat(completionMapper.selectCount(null)).isZero();
+    }
+
+    @Test
+    void 学完一道_其余标成已会_算当天完成() {
+        KnowledgePoint review = reviewedKp("复习", 1, NOW);
+        KnowledgePoint newOne = newKp("新知识", 2);
+        settingsService.update(1, new UpdateSettingsRequest(null, null, 2));
+
+        finishReview(review);
+        markKnown(newOne);
+        planService.today(1);
+
+        assertThat(completionMapper.selectCount(null)).isEqualTo(1);
     }
 
     @Test

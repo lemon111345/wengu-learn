@@ -22,6 +22,8 @@ public enum Mastery {
     SHAKY,
     /** 待学：还没学过 */
     NEW,
+    /** 已会：用户标的，不再复习（#150，决策 055） */
+    KNOWN,
     /** 暂停复习 */
     SUSPENDED,
     /** 只收录：不参与调度的类型（M1 的系统设计、个人经历，ui.md 第 8 节） */
@@ -38,6 +40,7 @@ public enum Mastery {
      * 判断一个知识点的掌握程度，按先后顺序：
      * <ol>
      *   <li>不参与调度（类型本身不参与，又不是带源码的个人经历题，决策 051）→ 只收录。这个类型本来就学不了，暂不暂停都一样；改过来时保留的调度状态也不看（决策 029）</li>
+     *   <li>已会 → 已会</li>
      *   <li>暂停 → 暂停</li>
      *   <li>没有调度状态或还没复习过 → 待学</li>
      *   <li>其余按稳定性分档</li>
@@ -49,6 +52,9 @@ public enum Mastery {
     public static Mastery of(boolean scheduled, KnowledgePointStatus status, CardProgress card) {
         if (!scheduled) {
             return RECORD_ONLY;
+        }
+        if (status == KnowledgePointStatus.KNOWN) {
+            return KNOWN;
         }
         if (status == KnowledgePointStatus.SUSPENDED) {
             return SUSPENDED;
@@ -69,11 +75,11 @@ public enum Mastery {
         return SHAKY;
     }
 
-    /** 是否学过、按稳定性分档的四种：只有它们有“下次复习”，排序时排在待学、暂停、只收录之前 */
+    /** 是否学过、按稳定性分档的四种：只有它们有“下次复习”，排序时排在待学、已会、暂停、只收录之前 */
     public boolean isLearned() {
         return switch (this) {
             case SOLID, FAMILIAR, FAIR, SHAKY -> true;
-            case NEW, SUSPENDED, RECORD_ONLY -> false;
+            case NEW, KNOWN, SUSPENDED, RECORD_ONLY -> false;
         };
     }
 }

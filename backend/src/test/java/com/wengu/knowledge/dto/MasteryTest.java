@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.time.Instant;
 
 import static com.wengu.knowledge.entity.KnowledgePointStatus.ACTIVE;
+import static com.wengu.knowledge.entity.KnowledgePointStatus.KNOWN;
 import static com.wengu.knowledge.entity.KnowledgePointStatus.SUSPENDED;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,6 +50,16 @@ class MasteryTest {
     }
 
     @Test
+    void 已会优先于待学和稳定性_不算学过() {
+        assertThat(Mastery.of(KnowledgePointType.CONCEPT.isScheduled(false), KNOWN, reviewed(30))).isEqualTo(Mastery.KNOWN);
+        assertThat(Mastery.of(KnowledgePointType.CONCEPT.isScheduled(false), KNOWN, null)).isEqualTo(Mastery.KNOWN);
+        // 没有“下次复习”：标了已会就不再复习
+        assertThat(Mastery.KNOWN.isLearned()).isFalse();
+        // 只收录的类型本来就不参与计划，标不标都显示只收录
+        assertThat(Mastery.of(KnowledgePointType.SYSTEM_DESIGN.isScheduled(false), KNOWN, null)).isEqualTo(Mastery.RECORD_ONLY);
+    }
+
+    @Test
     void 只收录的类型优先于暂停_改过来时保留的调度状态也不看() {
         assertThat(Mastery.of(KnowledgePointType.SYSTEM_DESIGN.isScheduled(false), ACTIVE, null)).isEqualTo(Mastery.RECORD_ONLY);
         assertThat(Mastery.of(KnowledgePointType.EXPERIENCE.isScheduled(false), SUSPENDED, null)).isEqualTo(Mastery.RECORD_ONLY);
@@ -71,8 +82,8 @@ class MasteryTest {
     }
 
     @Test
-    void 状态枚举只有两种() {
-        // of 只区分暂停和其他；状态加了新值时提醒回来看这里的判断
-        assertThat(KnowledgePointStatus.values()).containsExactly(ACTIVE, SUSPENDED);
+    void 状态枚举只有三种() {
+        // of 分别判断已会和暂停，其他按正常算；状态加了新值时提醒回来看这里的判断
+        assertThat(KnowledgePointStatus.values()).containsExactly(ACTIVE, SUSPENDED, KNOWN);
     }
 }
