@@ -14,6 +14,15 @@ export type SkillValue = string
 /** 谁分的技能：模型、用户、规则（个人经历归项目经历）、官方题；还没分时为 null */
 export type SkillSource = 'AI' | 'USER' | 'RULE' | 'TEMPLATE'
 
+/**
+ * 主技能下的主题（#157，决策 058）：主题 slug、none（没分主题）、unclassified（还没分）。
+ * 主技能不是官方技能（项目经历、其他、还没分技能）时为 null。unclassified 不能改成它
+ */
+export type TopicValue = string
+
+/** 谁分的主题：模型、用户、官方题 */
+export type TopicSource = 'AI' | 'USER' | 'TEMPLATE'
+
 export type LibrarySort = 'ORDER' | 'MASTERY' | 'NEXT_REVIEW'
 export type SortDirection = 'ASC' | 'DESC'
 
@@ -87,15 +96,19 @@ export interface KnowledgePointDetail {
   sources: SourceRef[]
   skill: SkillValue
   skillSource: SkillSource | null
+  topic: TopicValue | null
+  topicSource: TopicSource | null
 }
 
-/** 给知识点分技能的进度（#140，决策 057） */
+/** 给知识点分技能和主题的进度（#140、#157，决策 057、058）：同一个任务，先分技能再分主题 */
 export interface SkillClassificationStatus {
   /** 还没分技能的知识点数 */
   unclassified: number
   running: boolean
   /** 上一次没分完的原因，没有时为 null；再开始分时清掉 */
   error: string | null
+  /** 主技能是官方技能、还没分主题的知识点数 */
+  topicUnclassified: number
 }
 
 export function fetchLibrary(query: LibraryQuery) {
@@ -122,6 +135,8 @@ export interface KnowledgePointChanges {
   summary?: string
   /** 改技能不留修改记录，改后来源为 USER */
   skill?: SkillValue
+  /** 主题 slug 或 none，要属于改后的技能。改了技能、不传主题时，后台在新技能里重新选 */
+  topic?: TopicValue
 }
 
 /** 编辑：只改传了的字段，没有改动时后端什么也不做 */
@@ -167,12 +182,12 @@ export function mergeKnowledgePoints(primaryId: number, mergedIds: number[]) {
   return post<void>('/api/knowledge-points/merge', { primaryId, mergedIds })
 }
 
-/** 查分技能的进度，不会开始分 */
+/** 查分技能和主题的进度，不会开始分 */
 export function fetchSkillClassification() {
   return get<SkillClassificationStatus>('/api/knowledge-points/skill-classification')
 }
 
-/** 在后台给所有还没分的知识点分技能，立刻返回进度；已经在分时不会重复开始 */
+/** 在后台给所有还没分的知识点分技能和主题，立刻返回进度；已经在分时不会重复开始 */
 export function startSkillClassification() {
   return post<SkillClassificationStatus>('/api/knowledge-points/skill-classification')
 }

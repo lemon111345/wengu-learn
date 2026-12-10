@@ -100,7 +100,15 @@ onMounted(() => {
 })
 watch([mastery, type, skill, sort, direction], load)
 
-/** 后台分完技能（#140）：列表的技能筛选结果变了；详情没有没保存的修改时也重新取，免得还显示“还没分” */
+const notice = ref<InstanceType<typeof SkillClassificationNotice> | null>(null)
+
+/** 后台分完技能和主题（#140、#157）：列表的技能筛选结果变了；详情没有没保存的修改时也重新取，免得还显示“还没分” */
+/** 详情保存、暂停等之后：重新取列表；改了技能没选主题时后台会重新分主题，让进度那行也重新查一次（#157） */
+function onPanelChanged() {
+  void load()
+  void notice.value?.refresh()
+}
+
 function onSkillsClassified() {
   void load()
   if (!panel.value?.dirty) {
@@ -395,7 +403,7 @@ onMounted(async () => {
   </div>
   <div v-else class="wg-page-body layout">
     <main class="main">
-      <SkillClassificationNotice @done="onSkillsClassified" />
+      <SkillClassificationNotice ref="notice" @done="onSkillsClassified" />
       <LibraryFilters
         v-model:mastery="mastery"
         v-model:type="type"
@@ -441,7 +449,7 @@ onMounted(async () => {
       </p>
     </main>
     <div v-if="selectedId !== null" class="side">
-      <DetailPanel ref="panel" :id="selectedId" :graph="skillGraph" @changed="load" @delete="(id) => remove([id])" />
+      <DetailPanel ref="panel" :id="selectedId" :graph="skillGraph" @changed="onPanelChanged" @delete="(id) => remove([id])" />
     </div>
   </div>
   <MergeDialog

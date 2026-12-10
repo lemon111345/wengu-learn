@@ -6,6 +6,8 @@ import type { SkillGraph, Tier } from '@/api/skills'
 export const PROJECT = 'project'
 export const OTHER = 'other'
 export const UNCLASSIFIED = 'unclassified'
+/** 主题：分过了，但选不出（#157，决策 058） */
+export const NONE = 'none'
 
 const tierOrder: Tier[] = ['REQUIRED', 'COMMON', 'BONUS']
 const tierLabels: Record<Tier, string> = { REQUIRED: '必会', COMMON: '常考', BONUS: '加分' }
@@ -35,6 +37,18 @@ export const extraSkillOptions: SkillOption[] = [
   { value: PROJECT, label: '项目经历' },
   { value: OTHER, label: '其他' },
 ]
+
+/**
+ * 一个技能的主题选项（#157，ui.md 5.9）：按技能文件的顺序，最后是“没分主题”。
+ * 不是官方技能（项目经历、其他、还没分）或图谱还没取到时为 null，没有主题
+ */
+export function topicOptions(graph: SkillGraph | null, skill: SkillValue): SkillOption[] | null {
+  const found = graph?.skills.find((s) => s.slug === skill)
+  if (!found) {
+    return null
+  }
+  return [...found.topics.map((t) => ({ value: t.slug, label: t.name })), { value: NONE, label: '没分主题' }]
+}
 
 /** 显示用的名字；图谱还没取到时用 slug 兜底 */
 export function skillLabel(value: SkillValue, graph: SkillGraph | null): string {
