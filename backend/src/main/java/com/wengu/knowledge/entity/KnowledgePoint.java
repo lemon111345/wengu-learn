@@ -29,6 +29,10 @@ public class KnowledgePoint {
     private String skillSlug;
     /** 谁分的；为空是还没分 */
     private SkillSource skillSource;
+    /** 主技能下的主题 slug；为空是“没分主题”或还没分，看 topicSource（V22，决策 056） */
+    private String topicSlug;
+    /** 谁分的主题；为空是还没分。项目经历、其他没有主题，也为空 */
+    private TopicSource topicSource;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -126,6 +130,22 @@ public class KnowledgePoint {
 
     public void setSkillSource(SkillSource skillSource) {
         this.skillSource = skillSource;
+    }
+
+    public String getTopicSlug() {
+        return topicSlug;
+    }
+
+    public void setTopicSlug(String topicSlug) {
+        this.topicSlug = topicSlug;
+    }
+
+    public TopicSource getTopicSource() {
+        return topicSource;
+    }
+
+    public void setTopicSource(TopicSource topicSource) {
+        this.topicSource = topicSource;
     }
 
     public Instant getCreatedAt() {

@@ -13,6 +13,7 @@ import com.wengu.knowledge.entity.KnowledgePointStatus;
 import com.wengu.knowledge.entity.KpRevision;
 import com.wengu.knowledge.entity.KpSource;
 import com.wengu.knowledge.entity.SkillSource;
+import com.wengu.knowledge.entity.TopicSource;
 import com.wengu.knowledge.mapper.KnowledgePointMapper;
 import com.wengu.knowledge.mapper.KpRevisionMapper;
 import com.wengu.knowledge.mapper.KpSourceMapper;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.Arrays;
 import java.util.List;
@@ -34,6 +36,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * 知识点的查询、编辑、删除、合并（#25，决策 029）。用真实的 MySQL。
@@ -41,6 +46,10 @@ import static org.assertj.core.api.Assertions.tuple;
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class KnowledgePointServiceTest {
+
+    /** 测试配置里不会真的开始分类（wengu.skill-classification.auto-start=false），只看有没有通知 */
+    @MockitoSpyBean
+    private SkillClassificationService skillClassificationService;
 
     private static final long USER_ID = 1L;
     private static final long SOURCE_ID = 900L;
@@ -232,6 +241,98 @@ class KnowledgePointServiceTest {
         assertErrorCode(() -> service.update(USER_ID, concept, skill("frontend")), ErrorCode.BAD_REQUEST);
         assertErrorCode(() -> service.update(USER_ID, concept, skill("unclassified")), ErrorCode.BAD_REQUEST);
         assertThat(knowledgePointMapper.selectById(concept).getSkillSource()).isNull();
+    }
+
+    /** 直接改库里的技能和主题 */
+    private void classified(long kpId, String skill, String topic, TopicSource topicSource) {
+        knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
+                .set(KnowledgePoint::getSkillSlug, skill).set(KnowledgePoint::getSkillSource, SkillSource.AI)
+                .set(KnowledgePoint::getTopicSlug, topic).set(KnowledgePoint::getTopicSource, topicSource)
+                .eq(KnowledgePoint::getId, kpId));
+    }
+
+    private UpdateKnowledgePointRequest topic(String skill, String topic) {
+        return new UpdateKnowledgePointRequest(null, null, null, skill, topic);
+    }
+
+    @Test
+    void 改主题后来源记为用户_没分主题存空值() {
+        classified(concept, "concurrency", null, null);
+
+        service.update(USER_ID, concept, topic(null, "concurrency.jmm"));
+        assertThat(knowledgePointMapper.selectById(concept))
+                .extracting(KnowledgePoint::getTopicSlug, KnowledgePoint::getTopicSource)
+                .containsExactly("concurrency.jmm", TopicSource.USER);
+
+        service.update(USER_ID, concept, topic(null, "none"));
+        assertThat(knowledgePointMapper.selectById(concept))
+                .extracting(KnowledgePoint::getTopicSlug, KnowledgePoint::getTopicSource)
+                .containsExactly(null, TopicSource.USER);
+        assertThat(revisions(concept)).isEmpty();
+    }
+
+    @Test
+    void 主题和现在相同时不算改() {
+        classified(concept, "concurrency", "concurrency.jmm", TopicSource.AI);
+
+        service.update(USER_ID, concept, topic("concurrency", "concurrency.jmm"));
+
+        assertThat(knowledgePointMapper.selectById(concept).getTopicSource()).isEqualTo(TopicSource.AI);
+    }
+
+    @Test
+    void 改技能没选主题时主题清空_等后台重新选() {
+        classified(concept, "jvm", "jvm.memory", TopicSource.USER);
+
+        service.update(USER_ID, concept, skill("concurrency"));
+
+        assertThat(knowledgePointMapper.selectById(concept))
+                .extracting(KnowledgePoint::getSkillSlug, KnowledgePoint::getTopicSlug, KnowledgePoint::getTopicSource)
+                .containsExactly("concurrency", null, null);
+        verify(skillClassificationService).onSkillChanged(USER_ID);
+    }
+
+    @Test
+    void 选了主题或者改成没有主题的技能时不用重新选() {
+        classified(concept, "jvm", "jvm.memory", TopicSource.AI);
+        clearInvocations(skillClassificationService);
+
+        service.update(USER_ID, concept, topic("concurrency", "concurrency.jmm"));
+        service.update(USER_ID, concept, skill("project"));
+
+        verify(skillClassificationService, never()).onSkillChanged(USER_ID);
+    }
+
+    @Test
+    void 改技能同时选了主题_主题要属于新技能() {
+        classified(concept, "jvm", "jvm.memory", TopicSource.AI);
+
+        assertErrorCode(() -> service.update(USER_ID, concept, topic("concurrency", "jvm.memory")), ErrorCode.BAD_REQUEST);
+        service.update(USER_ID, concept, topic("concurrency", "concurrency.jmm"));
+
+        assertThat(knowledgePointMapper.selectById(concept))
+                .extracting(KnowledgePoint::getSkillSlug, KnowledgePoint::getTopicSlug, KnowledgePoint::getTopicSource)
+                .containsExactly("concurrency", "concurrency.jmm", TopicSource.USER);
+    }
+
+    @Test
+    void 项目经历和其他没有主题() {
+        classified(concept, "jvm", "jvm.memory", TopicSource.AI);
+
+        assertErrorCode(() -> service.update(USER_ID, concept, topic("project", "none")), ErrorCode.BAD_REQUEST);
+        service.update(USER_ID, concept, skill("other"));
+
+        assertThat(knowledgePointMapper.selectById(concept))
+                .extracting(KnowledgePoint::getTopicSlug, KnowledgePoint::getTopicSource)
+                .containsExactly(null, null);
+        assertErrorCode(() -> service.update(USER_ID, concept, topic(null, "none")), ErrorCode.BAD_REQUEST);
+    }
+
+    @Test
+    void 主题不能改成还没分() {
+        classified(concept, "jvm", null, null);
+
+        assertErrorCode(() -> service.update(USER_ID, concept, topic(null, "unclassified")), ErrorCode.BAD_REQUEST);
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.wengu.knowledge.entity.ItemDecision;
 import com.wengu.knowledge.entity.KnowledgePoint;
 import com.wengu.knowledge.entity.KnowledgePointStatus;
 import com.wengu.knowledge.entity.SkillSource;
+import com.wengu.knowledge.entity.TopicSource;
 import com.wengu.knowledge.mapper.ExtractionDraftItemMapper;
 import com.wengu.knowledge.mapper.ExtractionDraftMapper;
 import com.wengu.knowledge.mapper.KnowledgePointMapper;
@@ -290,6 +291,35 @@ class KnowledgeLibraryServiceTest {
         assertThat(detail.skillSource()).isEqualTo(SkillSource.AI);
         assertThat(libraryService.detail(USER_ID, newOne).skill()).isEqualTo("unclassified");
         assertThat(libraryService.detail(USER_ID, newOne).skillSource()).isNull();
+    }
+
+    private void topic(long kpId, String slug, TopicSource source) {
+        knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
+                .set(KnowledgePoint::getTopicSlug, slug)
+                .set(KnowledgePoint::getTopicSource, source)
+                .eq(KnowledgePoint::getId, kpId));
+    }
+
+    @Test
+    void 详情带主题_没有主题的技能为空() {
+        skill(solid, "concurrency", SkillSource.AI);
+        topic(solid, "concurrency.jmm", TopicSource.AI);
+        skill(fair, "collections", SkillSource.AI);
+        skill(familiar, "jvm", SkillSource.AI);
+        // 以后技能文件里去掉了的主题，按“没分主题”算
+        topic(familiar, "jvm.removed", TopicSource.AI);
+        skill(shaky, "project", SkillSource.RULE);
+        topic(shaky, "jvm.memory", TopicSource.USER);
+
+        assertThat(libraryService.detail(USER_ID, solid))
+                .extracting(KnowledgePointDetail::topic, KnowledgePointDetail::topicSource)
+                .containsExactly("concurrency.jmm", TopicSource.AI);
+        assertThat(libraryService.detail(USER_ID, fair).topic()).isEqualTo("unclassified");
+        assertThat(libraryService.detail(USER_ID, familiar).topic()).isEqualTo("none");
+        assertThat(libraryService.detail(USER_ID, shaky))
+                .extracting(KnowledgePointDetail::topic, KnowledgePointDetail::topicSource)
+                .containsExactly(null, null);
+        assertThat(libraryService.detail(USER_ID, newOne).topic()).isNull();
     }
 
     @Test
