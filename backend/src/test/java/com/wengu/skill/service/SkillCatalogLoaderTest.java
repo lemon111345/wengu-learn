@@ -3,6 +3,7 @@ package com.wengu.skill.service;
 import com.wengu.skill.dto.Skill;
 import com.wengu.skill.dto.SkillGraph;
 import com.wengu.skill.dto.Tier;
+import com.wengu.skill.dto.TopicLink;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -14,6 +15,7 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * 官方内容的读取和格式检查（#140）。第一个测试读仓库里真实的内容，内容写错了这里就会失败；
@@ -30,8 +32,8 @@ class SkillCatalogLoaderTest {
             domains:
               - name: 存储
                 skills:
-                  - { slug: redis, tier: REQUIRED }
-                  - { slug: mysql, tier: BONUS }
+                  - { slug: redis, tier: REQUIRED, column: 0 }
+                  - { slug: mysql, tier: BONUS, column: 1 }
             """;
 
     private static String skill(String slug, String name) {
@@ -78,6 +80,19 @@ class SkillCatalogLoaderTest {
     }
 
     @Test
+    void 仓库里的技能图_上级在下级的正中_每条相通都有理由() {
+        SkillGraph graph = SkillCatalogLoader.load(SkillService.CONTENT_LOCATION);
+
+        assertThat(graph.skills()).filteredOn(s -> "java-basics".equals(s.parent()) || s.slug().equals("java-basics")
+                        || s.slug().equals("microservices"))
+                .extracting(Skill::slug, Skill::column, Skill::row)
+                .containsExactlyInAnyOrder(
+                        tuple("java-basics", 3.5, 0), tuple("collections", 2.0, 1), tuple("design-patterns", 3.0, 1),
+                        tuple("jvm", 4.0, 1), tuple("concurrency", 5.0, 1), tuple("microservices", 3.0, 3));
+        assertThat(graph.links()).hasSize(32).allSatisfy(link -> assertThat(link.why()).isNotBlank());
+    }
+
+    @Test
     void 按图谱的顺序组装技能_领域和档位来自图谱() {
         SkillGraph graph = load();
 
@@ -116,7 +131,7 @@ class SkillCatalogLoaderTest {
         write("graphs/java-backend.yml", GRAPH + """
                   - name: 又一个
                     skills:
-                      - { slug: redis, tier: COMMON }
+                      - { slug: redis, tier: COMMON, column: 2 }
                 """);
 
         assertThatThrownBy(this::load).hasMessageContaining("redis 在图谱里出现了不止一次");
@@ -174,5 +189,81 @@ class SkillCatalogLoaderTest {
         assertThatThrownBy(this::load)
                 .hasMessageContaining("redis.yml 缺少 description")
                 .hasMessageContaining("kafka.yml 不在图谱里");
+    }
+
+    /** 在图谱里加一个 kafka，上级、列号自己写 */
+    private void writeKafka(String fields) throws IOException {
+        write("skills/kafka.yml", skill("kafka", "Kafka"));
+        write("graphs/java-backend.yml", GRAPH + """
+                  - name: 分布式
+                    skills:
+                      - { slug: kafka, tier: COMMON%s }
+                """.formatted(fields));
+    }
+
+    @Test
+    void 上级不在图谱里时报错() throws IOException {
+        writeKafka(", column: 2, parent: zookeeper");
+
+        assertThatThrownBy(this::load).hasMessageContaining("kafka 的上级 zookeeper 不在图谱里");
+    }
+
+    @Test
+    void 上级绕成一圈时报错() throws IOException {
+        write("graphs/java-backend.yml", GRAPH
+                .replace("tier: REQUIRED, column: 0", "tier: REQUIRED, parent: mysql")
+                .replace("tier: BONUS, column: 1", "tier: BONUS, parent: redis"));
+
+        assertThatThrownBy(this::load).hasMessageContaining("redis 往上找上级时绕成了一圈");
+    }
+
+    @Test
+    void 没有下级的要写列号_有下级的不能写() throws IOException {
+        writeKafka("");
+        assertThatThrownBy(this::load).hasMessageContaining("kafka 没有下级，要写 column");
+
+        writeKafka(", column: 2, parent: mysql");
+        assertThatThrownBy(this::load).hasMessageContaining("mysql 有下级，自动放在下级的正中，不要写 column");
+    }
+
+    @Test
+    void 画在同一个位置时报错() throws IOException {
+        writeKafka(", column: 1");
+
+        assertThatThrownBy(this::load).hasMessageContaining("mysql 和 kafka 画在了同一个位置");
+    }
+
+    private void writeLinks(String... links) throws IOException {
+        write("graphs/java-backend.yml", GRAPH + "links:\n  - " + String.join("\n  - ", links) + "\n");
+    }
+
+    @Test
+    void 读出相通的地方() throws IOException {
+        writeLinks("{ between: [redis.a, mysql.b], why: 一个道理 }");
+
+        assertThat(load().links()).containsExactly(new TopicLink("redis.a", "mysql.b", "一个道理"));
+    }
+
+    @Test
+    void 没写相通的地方时是空的() {
+        assertThat(load().links()).isEmpty();
+    }
+
+    @Test
+    void 相通的地方写错时报错() throws IOException {
+        writeLinks(
+                "{ between: [redis.a, mysql.zzz], why: 主题写错了 }",
+                "{ between: [redis.a, redis.b], why: 同一个技能 }",
+                "{ between: [redis.a, mysql.a], why: 写了两次 }",
+                "{ between: [mysql.a, redis.a], why: 反过来也算重复 }",
+                "{ between: [redis.a], why: 只有一头 }",
+                "{ between: [redis.b, mysql.b] }");
+
+        assertThatThrownBy(this::load)
+                .hasMessageContaining("没有主题 mysql.zzz")
+                .hasMessageContaining("redis.a 和 redis.b 在同一个技能下")
+                .hasMessageContaining("mysql.a 和 redis.a 写了不止一次")
+                .hasMessageContaining("要写两个主题，现在是 [redis.a]")
+                .hasMessageContaining("redis.b 和 mysql.b 缺少 why");
     }
 }

@@ -29,7 +29,9 @@ class SkillControllerTest {
                 .andExpect(jsonPath("$.data.skills[0].slug").value("java-basics"))
                 .andExpect(jsonPath("$.data.skills[0].domain").value("Java"))
                 .andExpect(jsonPath("$.data.skills[0].tier").value("REQUIRED"))
-                .andExpect(jsonPath("$.data.skills[0].topics[0].name").value("总览"));
+                .andExpect(jsonPath("$.data.skills[0].topics[0].name").value("总览"))
+                .andExpect(jsonPath("$.data.skills[0].row").value(0))
+                .andExpect(jsonPath("$.data.links[0].why").isNotEmpty());
     }
 
     @Test
