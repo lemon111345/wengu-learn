@@ -18,7 +18,7 @@ class MasteryTest {
     private static final Instant NOW = Instant.parse("2026-11-03T08:00:00Z");
 
     private static CardProgress reviewed(double stability) {
-        return new CardProgress(1, stability, NOW, NOW);
+        return new CardProgress(1, stability, NOW, NOW, 0.9);
     }
 
     @ParameterizedTest
@@ -38,7 +38,7 @@ class MasteryTest {
 
     @Test
     void 还没复习过或没有调度状态的是待学() {
-        CardProgress newCard = new CardProgress(1, null, NOW, null);
+        CardProgress newCard = new CardProgress(1, null, NOW, null, 0);
         assertThat(Mastery.of(KnowledgePointType.CONCEPT.isScheduled(false), ACTIVE, newCard)).isEqualTo(Mastery.NEW);
         assertThat(Mastery.of(KnowledgePointType.CONCEPT.isScheduled(false), ACTIVE, null)).isEqualTo(Mastery.NEW);
     }

@@ -116,6 +116,24 @@ class UserSettingsServiceTest {
         assertThat(settingsService.get(1)).isEqualTo(new SettingsView("Asia/Shanghai", 4, 3, "老师"));
     }
 
+    @Test
+    void 不考虑的技能_标了能恢复_改别的设置不影响它() {
+        jdbc.update("UPDATE user_settings SET ignored_skills = NULL WHERE user_id = 1");
+        assertThat(settingsService.ignoredSkills(1)).isEmpty();
+
+        settingsService.ignoreSkill(1, "git");
+        settingsService.ignoreSkill(1, "docker");
+        settingsService.ignoreSkill(1, "git");
+        settingsService.update(1, new UpdateSettingsRequest(null, null, 5));
+        assertThat(settingsService.ignoredSkills(1)).containsExactlyInAnyOrder("git", "docker");
+
+        settingsService.restoreSkill(1, "git");
+        settingsService.restoreSkill(1, "linux");
+        assertThat(settingsService.ignoredSkills(1)).containsExactly("docker");
+        settingsService.restoreSkill(1, "docker");
+        assertThat(settingsService.ignoredSkills(1)).isEmpty();
+    }
+
     private void assertBadRequest(UpdateSettingsRequest request) {
         assertThatThrownBy(() -> settingsService.update(1, request))
                 .isInstanceOfSatisfying(BusinessException.class,

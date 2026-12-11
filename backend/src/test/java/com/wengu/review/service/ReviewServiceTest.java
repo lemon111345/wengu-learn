@@ -33,6 +33,7 @@ import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -88,6 +89,16 @@ class ReviewServiceTest {
         cardStateMapper.insert(card);
     }
 
+    /** 稳定性是 stability 天、daysAgo 天前复习过 */
+    private void reviewedCard(long kpId, long userId, double stability, int daysAgo) {
+        CardState card = CardState.of(kpId, userId, Card.newCard(NOW));
+        card.setState(State.REVIEW);
+        card.setStep(null);
+        card.setStability(stability);
+        card.setLastReview(NOW.minus(Duration.ofDays(daysAgo)));
+        cardStateMapper.insert(card);
+    }
+
     private void log(long kpId, long userId, boolean firstReview, Instant reviewedAt) {
         ReviewLog log = new ReviewLog();
         log.setUserId(userId);
@@ -140,6 +151,22 @@ class ReviewServiceTest {
         assertThat(progress.get(402L).lastReview()).isNull();
         assertThat(progress.get(402L).stability()).isNull();
         assertThat(reviewService.progressOf(1, List.of())).isEmpty();
+    }
+
+    @Test
+    void 复习进度带上现在的可提取率() {
+        reviewedCard(411, 1, 3, 0);
+        reviewedCard(412, 1, 3, 3);
+        reviewedCard(413, 1, 3, 30);
+        reviewService.initCards(1, List.of(414L));
+
+        Map<Long, CardProgress> progress = reviewService.progressOf(1, List.of(411L, 412L, 413L, 414L));
+
+        assertThat(progress.get(411L).retrievability()).isEqualTo(1);
+        // 稳定性的定义：过了这么多天，可提取率降到 0.9
+        assertThat(progress.get(412L).retrievability()).isCloseTo(0.9, within(1e-9));
+        assertThat(progress.get(413L).retrievability()).isLessThan(0.8);
+        assertThat(progress.get(414L).retrievability()).isZero();
     }
 
     @Test
