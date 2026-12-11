@@ -2,6 +2,7 @@
 // 后面是项目经历、其他。筛选另有“全部技能”“还没分”，由筛选自己加
 import type { SkillValue } from '@/api/knowledgePoints'
 import type { SkillGraph, Tier } from '@/api/skills'
+import { tierLabels } from '@/utils/labels'
 
 export const PROJECT = 'project'
 export const OTHER = 'other'
@@ -10,7 +11,6 @@ export const UNCLASSIFIED = 'unclassified'
 export const NONE = 'none'
 
 const tierOrder: Tier[] = ['REQUIRED', 'COMMON', 'BONUS']
-const tierLabels: Record<Tier, string> = { REQUIRED: '必会', COMMON: '常考', BONUS: '加分' }
 
 export interface SkillOption {
   value: SkillValue

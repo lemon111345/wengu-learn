@@ -7,6 +7,8 @@ import AccountMenu from './AccountMenu.vue'
 const navItems = [
   { to: '/', label: '今天', icon: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4' },
   { to: '/library', label: '知识库', icon: 'M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM5 16a4 4 0 0 1 4-4h10' },
+  // 三根长短不一的横条：技能条（#141）
+  { to: '/skills', label: '技能', icon: 'M4 6h16M4 12h11M4 18h6' },
   // 一页纸上几行字：答法速查（#112）
   { to: '/answers', label: '答法速查', icon: 'M6 3h9l3 3v15H6zM9 10h6M9 14h6M9 18h4' },
   { to: '/questions', label: '问答记录', icon: 'M4 5h16v11H10l-4 4v-4H4z' },
