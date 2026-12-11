@@ -51,6 +51,18 @@ public enum KnowledgePointType {
         return isScheduled() || (this == EXPERIENCE && hasCode);
     }
 
+    /**
+     * 面试一般先问是什么，再问原理和取舍，最后问场景和项目，技能详情里同一个主题的题按它排（决策 049 第 4 节）：
+     * 0 是什么、1 原理与取舍、2 实战。
+     */
+    public int depth() {
+        return switch (this) {
+            case CONCEPT, ENUMERATION -> 0;
+            case MECHANISM, COMPARISON -> 1;
+            case TROUBLESHOOTING, SYSTEM_DESIGN, EXPERIENCE -> 2;
+        };
+    }
+
     /** 类型本身参与调度的全部类型，每日计划用它排除只收录的（决策 029）；带源码的个人经历题另外加上（决策 051） */
     public static List<KnowledgePointType> scheduledTypes() {
         return Arrays.stream(values()).filter(KnowledgePointType::isScheduled).toList();

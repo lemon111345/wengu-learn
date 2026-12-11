@@ -39,6 +39,9 @@ import java.util.stream.Collectors;
 @Service
 public class ReviewService {
 
+    /** 只用来算可提取率（#141）：遗忘曲线和 fuzz 无关，随机数来源用不上 */
+    private static final Scheduler RETRIEVABILITY = Scheduler.projectDefault(() -> 0.5);
+
     private final CardStateMapper cardStateMapper;
     private final ReviewLogMapper reviewLogMapper;
     private final Clock clock;
@@ -354,13 +357,15 @@ public class ReviewService {
     }
 
     /**
-     * 这些知识点的复习进度（#50 知识库的掌握程度和下次复习），按 kp_id 查。
+     * 这些知识点的复习进度（#50 知识库的掌握程度和下次复习，#141 技能页的状态），按 kp_id 查。
      * 没有调度状态的（只收录的类型）不在结果中；不属于该用户的 id 也查不到。
+     * 可提取率按现在的时间现算。
      */
     public Map<Long, CardProgress> progressOf(long userId, Collection<Long> kpIds) {
         if (kpIds.isEmpty()) {
             return Map.of();
         }
+        Instant now = Instant.now(clock);
         return cardStateMapper.selectList(new LambdaQueryWrapper<CardState>()
                         .select(CardState::getKpId, CardState::getStability, CardState::getDue,
                                 CardState::getLastReview)
@@ -368,7 +373,8 @@ public class ReviewService {
                         .in(CardState::getKpId, kpIds))
                 .stream()
                 .collect(Collectors.toMap(CardState::getKpId,
-                        cs -> new CardProgress(cs.getKpId(), cs.getStability(), cs.getDue(), cs.getLastReview())));
+                        cs -> new CardProgress(cs.getKpId(), cs.getStability(), cs.getDue(), cs.getLastReview(),
+                                RETRIEVABILITY.retrievability(cs.toCard(), now))));
     }
 
     private List<Long> kpIds(LambdaQueryWrapper<CardState> query) {

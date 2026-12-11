@@ -1,5 +1,7 @@
 package com.wengu.user.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.wengu.common.exception.BusinessException;
 import com.wengu.common.result.ErrorCode;
 import com.wengu.user.dto.SettingsView;
@@ -8,9 +10,14 @@ import com.wengu.user.entity.UserSettings;
 import com.wengu.user.mapper.UserSettingsMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.DateTimeException;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * 用户设置的读取和修改。其他模块只通过这里读设置，不访问 user_settings 表（决策 002）。
@@ -33,10 +40,12 @@ public class UserSettingsService {
     private final UserSettingsMapper settingsMapper;
     /** 注册时读不到浏览器时区，或者它不合法时使用，来自 WENGU_TIMEZONE（决策 017）。 */
     private final String defaultTimezone;
+    private final JsonMapper jsonMapper;
 
     public UserSettingsService(UserSettingsMapper settingsMapper,
-                               @Value("${wengu.default-timezone}") String defaultTimezone) {
+                               @Value("${wengu.default-timezone}") String defaultTimezone, JsonMapper jsonMapper) {
         this.settingsMapper = settingsMapper;
+        this.jsonMapper = jsonMapper;
         this.defaultTimezone = validTimezone(defaultTimezone);
     }
 
@@ -71,10 +80,7 @@ public class UserSettingsService {
      * @throws IllegalStateException 用户没有设置行。注册时会同时写入设置，出现这种情况说明数据有问题
      */
     public SettingsView get(long userId) {
-        UserSettings settings = settingsMapper.selectById(userId);
-        if (settings == null) {
-            throw new IllegalStateException("用户 " + userId + " 没有设置");
-        }
+        UserSettings settings = require(settingsMapper.selectById(userId), userId);
         return toView(settings);
     }
 
@@ -84,10 +90,7 @@ public class UserSettingsService {
      * @throws BusinessException 字段不合法时为 BAD_REQUEST
      */
     public SettingsView update(long userId, UpdateSettingsRequest request) {
-        UserSettings settings = settingsMapper.selectById(userId);
-        if (settings == null) {
-            throw new IllegalStateException("用户 " + userId + " 没有设置");
-        }
+        UserSettings settings = require(settingsMapper.selectById(userId), userId);
         if (request.timezone() != null) {
             settings.setTimezone(validTimezone(request.timezone()));
         }
@@ -109,6 +112,54 @@ public class UserSettingsService {
         }
         settingsMapper.updateById(settings);
         return toView(settings);
+    }
+
+    /** 不考虑的技能 slug（#141，决策 059）。这里只存取，slug 对不对由调用方检查：user 不依赖 skill（决策 002）。 */
+    public Set<String> ignoredSkills(long userId) {
+        return parseSkills(require(settingsMapper.selectById(userId), userId));
+    }
+
+    /** 标为不考虑，已经标过的没有影响 */
+    @Transactional
+    public void ignoreSkill(long userId, String slug) {
+        Set<String> skills = lockIgnoredSkills(userId);
+        if (skills.add(slug)) {
+            saveIgnoredSkills(userId, skills);
+        }
+    }
+
+    /** 恢复，本来就没标的没有影响 */
+    @Transactional
+    public void restoreSkill(long userId, String slug) {
+        Set<String> skills = lockIgnoredSkills(userId);
+        if (skills.remove(slug)) {
+            saveIgnoredSkills(userId, skills);
+        }
+    }
+
+    /** 先读再整份写回，读的时候锁住这一行：连着点两个技能的“恢复”，后一个不会把前一个覆盖掉 */
+    private Set<String> lockIgnoredSkills(long userId) {
+        return parseSkills(require(settingsMapper.selectOne(new LambdaQueryWrapper<UserSettings>()
+                .eq(UserSettings::getUserId, userId)
+                .last("FOR UPDATE")), userId));
+    }
+
+    private void saveIgnoredSkills(long userId, Set<String> skills) {
+        settingsMapper.update(new LambdaUpdateWrapper<UserSettings>()
+                .eq(UserSettings::getUserId, userId)
+                .set(UserSettings::getIgnoredSkills, jsonMapper.writeValueAsString(skills)));
+    }
+
+    private Set<String> parseSkills(UserSettings settings) {
+        String json = settings.getIgnoredSkills();
+        return new TreeSet<>(json == null ? List.of() : List.of(jsonMapper.readValue(json, String[].class)));
+    }
+
+    private static UserSettings require(UserSettings settings, long userId) {
+        if (settings == null) {
+            throw new IllegalStateException("用户 " + userId + " 没有设置");
+        }
+        return settings;
     }
 
     /** 称呼会进系统提示，长度和控制字符要在这里挡住。设置页自动保存，清空输入框不算填错，恢复成默认值 */
