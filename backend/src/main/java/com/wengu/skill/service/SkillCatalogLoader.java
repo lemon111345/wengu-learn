@@ -4,6 +4,7 @@ import com.wengu.skill.dto.Skill;
 import com.wengu.skill.dto.SkillGraph;
 import com.wengu.skill.dto.Tier;
 import com.wengu.skill.dto.Topic;
+import com.wengu.skill.dto.TopicLink;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.io.support.ResourcePatternResolver;
@@ -16,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,8 +44,11 @@ final class SkillCatalogLoader {
     /** 小写字母和数字，用连字符分隔，如 java-basics */
     private static final Pattern SLUG = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
 
-    /** 知识库筛选和修改技能时用到的特殊取值，官方技能不能用（决策 049 第 5 节） */
-    static final Set<String> RESERVED = Set.of(SkillService.PROJECT, "other", "unclassified");
+    /**
+     * 官方技能不能用的 slug：知识库筛选和修改技能时的特殊取值（决策 049 第 5 节）；
+     * map 是技能图的接口 /api/skills/map，和技能详情 /api/skills/{slug} 同一层（决策 060）
+     */
+    static final Set<String> RESERVED = Set.of(SkillService.PROJECT, "other", "unclassified", "map");
 
     static final String OVERVIEW_NAME = "总览";
 
@@ -55,15 +60,19 @@ final class SkillCatalogLoader {
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
 
-    // 下面四个是文件的结构，只在读文件时用；对外的是 dto 里的 Skill 和 SkillGraph
+    // 下面几个是文件的结构，只在读文件时用；对外的是 dto 里的 Skill 和 SkillGraph
 
-    record GraphFile(String slug, String name, List<DomainEntry> domains) {
+    record GraphFile(String slug, String name, List<DomainEntry> domains, List<LinkEntry> links) {
     }
 
     record DomainEntry(String name, List<SkillRef> skills) {
     }
 
-    record SkillRef(String slug, Tier tier) {
+    /** parent、column 见 {@link SkillTree} */
+    record SkillRef(String slug, Tier tier, String parent, Integer column) {
+    }
+
+    record LinkEntry(List<String> between, String why) {
     }
 
     record SkillFile(String slug, String name, String description, List<Topic> topics) {
@@ -103,6 +112,7 @@ final class SkillCatalogLoader {
         List<Skill> skills = new ArrayList<>();
         Set<String> inGraph = new HashSet<>();
         checkGraph(graph, problems);
+        Map<String, SkillTree.Position> positions = SkillTree.layout(distinctRefs(graph), problems);
         for (DomainEntry domain : nullToEmpty(graph.domains())) {
             for (SkillRef ref : nullToEmpty(domain.skills())) {
                 if (ref.slug() == null || !inGraph.add(ref.slug())) {
@@ -113,8 +123,10 @@ final class SkillCatalogLoader {
                     problems.add("图谱里的技能 " + ref.slug() + " 没有对应的文件 skills/" + ref.slug() + ".yml");
                     continue;
                 }
+                // 算不出位置时 problems 里已经有原因，最后会报错，这里只是让检查能继续往下走
+                SkillTree.Position position = positions.getOrDefault(ref.slug(), new SkillTree.Position(0, 0));
                 skills.add(new Skill(file.slug(), file.name(), domain.name(), ref.tier(), file.description(),
-                        List.copyOf(nullToEmpty(file.topics()))));
+                        List.copyOf(nullToEmpty(file.topics())), ref.parent(), position.column(), position.row()));
             }
         }
         for (String slug : files.keySet()) {
@@ -122,11 +134,12 @@ final class SkillCatalogLoader {
                 problems.add("skills/" + slug + ".yml 不在图谱里");
             }
         }
+        List<TopicLink> links = links(graph, skills, problems);
 
         if (!problems.isEmpty()) {
             throw new IllegalStateException("官方内容有问题：\n- " + String.join("\n- ", problems));
         }
-        return new SkillGraph(graph.slug(), graph.name(), List.copyOf(skills));
+        return new SkillGraph(graph.slug(), graph.name(), List.copyOf(skills), links);
     }
 
     private static <T> T read(Resource resource, Class<T> type) {
@@ -174,6 +187,52 @@ final class SkillCatalogLoader {
                 }
             }
         }
+    }
+
+    /** 算位置用的技能列表：去掉缺 slug 的和重复的，这些 checkGraph 已经记下了 */
+    private static List<SkillRef> distinctRefs(GraphFile graph) {
+        Map<String, SkillRef> refs = new LinkedHashMap<>();
+        for (DomainEntry domain : nullToEmpty(graph.domains())) {
+            for (SkillRef ref : nullToEmpty(domain.skills())) {
+                if (ref.slug() != null) {
+                    refs.putIfAbsent(ref.slug(), ref);
+                }
+            }
+        }
+        return List.copyOf(refs.values());
+    }
+
+    /** 相通的地方：两头都要是图谱里的主题、不在同一个技能下、同一对只写一次、写了理由 */
+    private static List<TopicLink> links(GraphFile graph, List<Skill> skills, List<String> problems) {
+        Map<String, String> skillOfTopic = new HashMap<>();
+        for (Skill skill : skills) {
+            skill.topics().forEach(topic -> skillOfTopic.put(topic.slug(), skill.slug()));
+        }
+        List<TopicLink> links = new ArrayList<>();
+        Set<Set<String>> seen = new HashSet<>();
+        for (LinkEntry link : nullToEmpty(graph.links())) {
+            List<String> between = nullToEmpty(link.between());
+            if (between.size() != 2 || between.contains(null)) {
+                problems.add("links 里的 between 要写两个主题，现在是 " + between);
+                continue;
+            }
+            String from = between.getFirst();
+            String to = between.getLast();
+            String where = "links 里的 " + from + " 和 " + to;
+            List<String> missing = between.stream().filter(topic -> !skillOfTopic.containsKey(topic)).toList();
+            if (!missing.isEmpty()) {
+                missing.forEach(topic -> problems.add(where + "：没有主题 " + topic));
+            } else if (skillOfTopic.get(from).equals(skillOfTopic.get(to))) {
+                problems.add(where + " 在同一个技能下，只写不同技能之间的");
+            } else if (!seen.add(Set.of(from, to))) {
+                problems.add(where + " 写了不止一次");
+            }
+            if (isBlank(link.why())) {
+                problems.add(where + " 缺少 why");
+            }
+            links.add(new TopicLink(from, to, link.why()));
+        }
+        return List.copyOf(links);
     }
 
     private static void checkSkillFile(SkillFile file, List<String> problems) {

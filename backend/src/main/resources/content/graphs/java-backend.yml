@@ -1,43 +1,82 @@
 # 图谱：Java 后端（校招 / 实习）（决策 049 第 1 节）
 # 领域只用来分组；档位标在图谱和技能的关系上：REQUIRED 必会、COMMON 常考、BONUS 加分。
 # 技能的顺序就是技能页上的顺序。每个技能在 skills/ 下有一个同名文件。
+#
+# 技能图（决策 060）：
+#   parent 是主干上的上级，每个技能最多一个，不写就在最上面一行。只决定画在哪儿，不限制先学哪个。
+#   column 是画在第几列（从 0 开始），只有没有下级的技能写；有下级的自动放在下级的正中。
 slug: java-backend
 name: Java 后端（校招 / 实习）
 domains:
   - name: Java
     skills:
       - { slug: java-basics, tier: REQUIRED }
-      - { slug: collections, tier: REQUIRED }
-      - { slug: concurrency, tier: REQUIRED }
-      - { slug: jvm, tier: REQUIRED }
+      - { slug: collections, tier: REQUIRED, parent: java-basics, column: 2 }
+      - { slug: concurrency, tier: REQUIRED, parent: java-basics }
+      - { slug: jvm, tier: REQUIRED, parent: java-basics, column: 4 }
   - name: 框架
     skills:
-      - { slug: spring, tier: REQUIRED }
-      - { slug: mybatis, tier: BONUS }
-      - { slug: netty, tier: BONUS }
+      - { slug: spring, tier: REQUIRED, parent: design-patterns }
+      - { slug: mybatis, tier: BONUS, parent: spring, column: 2 }
+      - { slug: netty, tier: BONUS, parent: network, column: 7 }
   - name: 存储
     skills:
-      - { slug: mysql, tier: REQUIRED }
-      - { slug: redis, tier: REQUIRED }
+      - { slug: mysql, tier: REQUIRED, parent: data-structures, column: 0 }
+      - { slug: redis, tier: REQUIRED, parent: data-structures }
   - name: 计算机基础
     skills:
       - { slug: network, tier: REQUIRED }
-      - { slug: os, tier: REQUIRED }
+      - { slug: os, tier: REQUIRED, parent: computer-organization }
       - { slug: data-structures, tier: COMMON }
       - { slug: computer-organization, tier: BONUS }
   - name: 分布式
     skills:
-      - { slug: mq, tier: COMMON }
-      - { slug: distributed, tier: COMMON }
-      - { slug: microservices, tier: BONUS }
+      - { slug: mq, tier: COMMON, parent: concurrency, column: 5 }
+      - { slug: distributed, tier: COMMON, parent: redis }
+      - { slug: microservices, tier: BONUS, parent: spring, column: 3 }
   - name: 工程
     skills:
-      - { slug: design-patterns, tier: COMMON }
-      - { slug: linux, tier: COMMON }
+      - { slug: design-patterns, tier: COMMON, parent: java-basics }
+      - { slug: linux, tier: COMMON, parent: os }
       - { slug: git, tier: BONUS }
-      - { slug: docker, tier: BONUS }
-      - { slug: testing, tier: BONUS }
-      - { slug: cicd, tier: BONUS }
+      - { slug: docker, tier: BONUS, parent: linux, column: 6 }
+      - { slug: testing, tier: BONUS, parent: spring, column: 4 }
+      - { slug: cicd, tier: BONUS, parent: git, column: 8 }
   - name: 综合
     skills:
-      - { slug: scenarios, tier: COMMON }
+      - { slug: scenarios, tier: COMMON, parent: distributed, column: 1 }
+
+# 相通的地方（决策 060）：两个不同技能下的主题，加一句为什么相通，会显示在技能图上。不分先后。
+links:
+  - { between: [data-structures.trees, mysql.index], why: InnoDB 的索引就是 B+ 树 }
+  - { between: [data-structures.hash, collections.hashmap], why: 冲突、扩容是同一套道理 }
+  - { between: [data-structures.others, redis.data-types], why: ZSet 元素多了用跳表 }
+  - { between: [data-structures.heap, scenarios.big-data], why: Top K 用堆 }
+  - { between: [os.io, java-basics.io], why: NIO 的 Selector 靠的是 IO 多路复用 }
+  - { between: [os.io, redis.overview], why: 单线程也快，靠 IO 多路复用 }
+  - { between: [os.io, netty.threading], why: epoll 上面搭了一层 Reactor }
+  - { between: [os.io, mq.kafka], why: 快在顺序写和零拷贝 }
+  - { between: [os.process, concurrency.threads], why: 平台线程一对一对应操作系统的线程 }
+  - { between: [os.sync, concurrency.synchronized], why: synchronized 就是操作系统里讲的互斥 }
+  - { between: [computer-organization.memory, concurrency.jmm], why: 有了 CPU 缓存和指令重排，才有可见性、有序性的问题 }
+  - { between: [jvm.memory, concurrency.synchronized], why: 锁的状态记在对象头里 }
+  - { between: [linux.troubleshooting, jvm.tuning], why: CPU 飙高：先用 top 找线程，再用 jstack 看它在干什么 }
+  - { between: [linux.network, network.tcp], why: 用 tcpdump 能看到三次握手 }
+  - { between: [collections.concurrent, concurrency.cas], why: ConcurrentHashMap 用 CAS 加 synchronized }
+  - { between: [java-basics.generics-reflection, spring.aop], why: AOP 的一种实现就是 JDK 动态代理 }
+  - { between: [design-patterns.creational, spring.ioc], why: 容器就是一个大工厂，Bean 默认是单例 }
+  - { between: [design-patterns.structural, mybatis.internals], why: Mapper 接口的实现是代理出来的 }
+  - { between: [concurrency.threadlocal-async, spring.transaction], why: 事务的连接绑在 ThreadLocal 里，换了线程就失效 }
+  - { between: [mysql.transaction, spring.transaction], why: "@Transactional 最后落在数据库的事务上" }
+  - { between: [network.http, spring.mvc], why: 一个请求怎么从报文走到方法 }
+  - { between: [spring.boot, testing.integration], why: 测试里启动整个容器 }
+  - { between: [network.tcp, netty.codec], why: TCP 是字节流，所以要自己拆包 }
+  - { between: [mysql.logs, redis.persistence], why: 都靠日志恢复；redo log 先写日志，AOF 先执行再写 }
+  - { between: [mysql.transaction, distributed.transaction], why: 从一个库的事务到多个库的事务 }
+  - { between: [redis.lock-transaction, distributed.id-lock], why: Redis 和 ZooKeeper 的锁怎么选 }
+  - { between: [mq.rocketmq, distributed.transaction], why: 用事务消息做到最终一致 }
+  - { between: [distributed.overview, microservices.registry], why: 注册中心选 CP 还是 AP }
+  - { between: [redis.cache-problems, scenarios.cache-consistency], why: 穿透、击穿、雪崩和一致性 }
+  - { between: [mq.rocketmq, scenarios.systems], why: 用延迟消息取消超时订单 }
+  - { between: [microservices.resilience, scenarios.high-concurrency], why: 限流、熔断、降级 }
+  - { between: [docker.images, cicd.pipeline], why: 流水线把代码构建成镜像 }
