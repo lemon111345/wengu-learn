@@ -29,7 +29,7 @@ import DetailPanel from './DetailPanel.vue'
 import KnowledgeTable from './KnowledgeTable.vue'
 import LibraryFilters from './LibraryFilters.vue'
 import MergeDialog from './MergeDialog.vue'
-import SkillClassificationNotice from './SkillClassificationNotice.vue'
+import SkillClassificationNotice from '@/components/SkillClassificationNotice.vue'
 import UndoToast from '@/components/UndoToast.vue'
 import { pickResultText } from './format'
 
@@ -102,13 +102,13 @@ watch([mastery, type, skill, sort, direction], load)
 
 const notice = ref<InstanceType<typeof SkillClassificationNotice> | null>(null)
 
-/** 后台分完技能和主题（#140、#157）：列表的技能筛选结果变了；详情没有没保存的修改时也重新取，免得还显示“还没分” */
 /** 详情保存、暂停等之后：重新取列表；改了技能没选主题时后台会重新分主题，让进度那行也重新查一次（#157） */
 function onPanelChanged() {
   void load()
   void notice.value?.refresh()
 }
 
+/** 后台分完技能和主题（#140、#157）：列表的技能筛选结果变了；详情没有没保存的修改时也重新取，免得还显示“还没分” */
 function onSkillsClassified() {
   void load()
   if (!panel.value?.dirty) {

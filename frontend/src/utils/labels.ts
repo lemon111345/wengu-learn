@@ -1,5 +1,6 @@
 // 后端枚举在界面上的名称和颜色
 import type { Mastery } from '@/api/knowledgePoints'
+import type { SkillStatus, Tier } from '@/api/skills'
 import type { KnowledgePointType, Rating } from '@/api/types'
 
 export const typeLabels: Record<KnowledgePointType, string> = {
@@ -41,12 +42,17 @@ export const masteryLabels: Record<Mastery, string> = {
   RECORD_ONLY: '只收录',
 }
 
+/** 色点的样子：fill 为实心圆的颜色；ring 为空心圆的描边颜色，两者只有一个 */
+export interface LevelDotStyle {
+  fill?: string
+  ring?: string
+}
+
 /**
- * 掌握程度的色点：和评分共用一条色阶（ui.md 2.1）。
- * fill 为实心圆的颜色；ring 为空心圆的描边颜色（已会、暂停、只收录），两者只有一个。
+ * 掌握程度的色点：和评分共用一条色阶（ui.md 2.1），已会、暂停、只收录是空心圆。
  * 已会用牢固的颜色画空心：自己说会了，但没经过复习验证（决策 055）
  */
-export const masteryDots: Record<Mastery, { fill?: string; ring?: string }> = {
+export const masteryDots: Record<Mastery, LevelDotStyle> = {
   SOLID: { fill: 'var(--wg-level-4)' },
   FAMILIAR: { fill: 'var(--wg-level-3)' },
   FAIR: { fill: 'var(--wg-level-2)' },
@@ -54,5 +60,30 @@ export const masteryDots: Record<Mastery, { fill?: string; ring?: string }> = {
   NEW: { fill: 'var(--wg-level-new)' },
   KNOWN: { ring: 'var(--wg-level-4)' },
   SUSPENDED: { ring: 'var(--wg-level-paused)' },
+  RECORD_ONLY: { ring: 'var(--wg-level-new)' },
+}
+
+/** 技能的档位（决策 049） */
+export const tierLabels: Record<Tier, string> = { REQUIRED: '必会', COMMON: '常考', BONUS: '加分' }
+
+/** 技能条上的五种状态，从左到右（ui.md 第 3 节）；只收录的不画在技能条上 */
+export const skillStatusOrder: SkillStatus[] = ['SOLID', 'KNOWN', 'LEARNED', 'DIMMED', 'NEW']
+
+export const skillStatusLabels: Record<SkillStatus, string> = {
+  SOLID: '牢固',
+  KNOWN: '已会',
+  LEARNED: '学过',
+  DIMMED: '变暗',
+  NEW: '没学',
+  RECORD_ONLY: '只收录',
+}
+
+/** 技能页状态的色点，写法同 masteryDots */
+export const skillStatusDots: Record<SkillStatus, LevelDotStyle> = {
+  SOLID: { fill: 'var(--wg-level-4)' },
+  KNOWN: { ring: 'var(--wg-level-4)' },
+  LEARNED: { fill: 'var(--wg-level-3)' },
+  DIMMED: { fill: 'var(--wg-level-2)' },
+  NEW: { fill: 'var(--wg-level-new)' },
   RECORD_ONLY: { ring: 'var(--wg-level-new)' },
 }
