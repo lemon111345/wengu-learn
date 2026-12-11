@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
 @Service
 public class SkillProgressService {
 
-    private static final String PROJECT_NAME = "项目经历";
+    static final String PROJECT_NAME = "项目经历";
 
     private static final String OTHER_NAME = "其他";
 
@@ -58,7 +58,7 @@ public class SkillProgressService {
     }
 
     /** 一个知识点，和它的技能（取值见 {@link SkillValue}）、状态 */
-    private record Row(KnowledgePoint kp, String skill, SkillStatus status) {
+    record Row(KnowledgePoint kp, String skill, SkillStatus status) {
     }
 
     /** 技能页：汇总、分三档的技能、项目经历、其他、不考虑的技能 */
@@ -133,8 +133,8 @@ public class SkillProgressService {
         return new BusinessException(ErrorCode.NOT_FOUND, "没有这个技能：" + slug);
     }
 
-    /** 用户的全部知识点（删除、合并掉的除外），按学习顺序 */
-    private List<Row> rows(long userId) {
+    /** 用户的全部知识点（删除、合并掉的除外），按学习顺序。技能图（{@link SkillMapService}）也用它，两边的数量才对得上 */
+    List<Row> rows(long userId) {
         List<KnowledgePoint> kps = knowledgePointMapper.selectList(new LambdaQueryWrapper<KnowledgePoint>()
                 .select(KnowledgePoint::getId, KnowledgePoint::getTitle, KnowledgePoint::getType,
                         KnowledgePoint::getStatus, KnowledgePoint::getSkillSlug, KnowledgePoint::getSkillSource,
@@ -181,7 +181,7 @@ public class SkillProgressService {
                 .toList());
     }
 
-    private static SkillProgress progress(List<Row> rows) {
+    static SkillProgress progress(List<Row> rows) {
         return SkillProgress.of(rows.stream().map(Row::status).toList());
     }
 }

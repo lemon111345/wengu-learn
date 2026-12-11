@@ -80,8 +80,23 @@ class SkillProgressControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    /** map 和详情的 {slug} 在同一层，要走到技能图而不是“没有这个技能” */
+    @Test
+    void 技能图() throws Exception {
+        mockMvc.perform(get("/api/skills/map").session(login))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.topicCount").value(0))
+                .andExpect(jsonPath("$.data.nodes[0].slug").value("java-basics"))
+                .andExpect(jsonPath("$.data.nodes[0].column").value(3.5))
+                .andExpect(jsonPath("$.data.nodes[0].topics[0].state").value("EMPTY"))
+                .andExpect(jsonPath("$.data.nodes[1].parent").value("java-basics"))
+                .andExpect(jsonPath("$.data.links[0].from.skillName").isNotEmpty())
+                .andExpect(jsonPath("$.data.links[0].connected").value(false));
+    }
+
     @Test
     void 没登录时401() throws Exception {
         mockMvc.perform(get("/api/skills")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/skills/map")).andExpect(status().isUnauthorized());
     }
 }
