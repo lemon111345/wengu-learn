@@ -1,6 +1,6 @@
 // 后端枚举在界面上的名称和颜色
 import type { Mastery } from '@/api/knowledgePoints'
-import type { SkillStatus, Tier } from '@/api/skills'
+import type { SkillStatus, Tier, TopicState } from '@/api/skills'
 import type { KnowledgePointType, Rating } from '@/api/types'
 
 export const typeLabels: Record<KnowledgePointType, string> = {
@@ -86,4 +86,14 @@ export const skillStatusDots: Record<SkillStatus, LevelDotStyle> = {
   DIMMED: { fill: 'var(--wg-level-2)' },
   NEW: { fill: 'var(--wg-level-new)' },
   RECORD_ONLY: { ring: 'var(--wg-level-new)' },
+}
+
+/** 技能图上主题的状态（决策 060） */
+export const topicStateLabels: Record<TopicState, string> = {
+  EMPTY: '还没有题',
+  NEW: '没学',
+  PARTIAL: '学了一部分',
+  LIT: '点亮',
+  SOLID: '牢固',
+  DIMMED: '变暗',
 }

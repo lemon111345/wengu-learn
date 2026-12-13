@@ -55,6 +55,11 @@ defineProps<{ row: SkillRow }>()
   font-size: 13px;
 }
 
+/* 只在“·”处换行，不把“没学”这样的词拆开 */
+.counts {
+  word-break: keep-all;
+}
+
 /* 窄屏：技能条换到技能名下面一行，占满宽度（ui.md 5.14） */
 @media (max-width: 760px) {
   .link {
