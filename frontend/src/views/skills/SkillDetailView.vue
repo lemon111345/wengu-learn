@@ -70,7 +70,8 @@ async function toggleIgnored() {
   }
 }
 
-const back = () => void router.push('/skills')
+/** 带上这个技能：回到技能图时它还是选中的（列表里用不到） */
+const back = () => void router.push({ path: '/skills', query: { skill: props.slug } })
 
 useShortcut('Escape', back)
 </script>

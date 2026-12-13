@@ -96,6 +96,70 @@ export interface SkillDetail {
   sections: SkillSection[]
 }
 
+// ---- 技能图（决策 060）：位置、点亮、连通都由后端给出，这里只画 ----
+
+/** 主题的状态，对应后端的 TopicState。PARTIAL 是学了一部分，LIT 是都学过，DIMMED 是都学过但有变暗的 */
+export type TopicState = 'EMPTY' | 'NEW' | 'PARTIAL' | 'LIT' | 'SOLID' | 'DIMMED'
+
+/** 外圈的一段。项目经历不分主题，只有一段，slug 和 name 为 null */
+export interface MapTopic {
+  slug: string | null
+  name: string | null
+  progress: SkillProgress
+  state: TopicState
+}
+
+/** 图上的一个圆：官方技能或项目经历 */
+export interface MapNode {
+  slug: string
+  name: string
+  /** 主干上的上级，只决定画在哪里 */
+  parent: string | null
+  /** 第几列，从 0 开始；上级在下级的正中，可能是 0.5 这样的 */
+  column: number
+  row: number
+  ignored: boolean
+  progress: SkillProgress
+  /** 有题的主题全都点亮了 */
+  lit: boolean
+  /** 和上级之间的线点亮 */
+  connected: boolean
+  topics: MapTopic[]
+}
+
+export interface TopicRef {
+  skillSlug: string
+  skillName: string
+  slug: string
+  name: string
+}
+
+/** 两个主题相通的地方，不分先后 */
+export interface MapLink {
+  from: TopicRef
+  to: TopicRef
+  why: string
+  /** 两头都点亮了 */
+  connected: boolean
+}
+
+export interface SkillMap {
+  graphName: string
+  /** 全部知识点，和列表的汇总相同 */
+  progress: SkillProgress
+  litTopics: number
+  topicCount: number
+  nodes: MapNode[]
+  /** 没对上官方技能的，图上没有位置 */
+  other: SkillProgress
+  links: MapLink[]
+  nearlyLit: { topic: TopicRef; remaining: number }[]
+}
+
+export function fetchSkillMap() {
+  return get<SkillMap>('/api/skills/map')
+}
+
 export function fetchSkillOverview() {
   return get<SkillOverview>('/api/skills')
 }

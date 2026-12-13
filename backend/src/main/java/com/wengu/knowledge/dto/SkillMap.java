@@ -5,15 +5,17 @@ import java.util.List;
 /**
  * 技能图（#141，决策 060，ui.md 5.14）。位置、点亮、快点亮的都由后端定好，客户端只负责画。
  *
+ * @param graphName  图谱名
  * @param progress   全部知识点的各状态数量，和技能列表的汇总相同
  * @param litTopics  点亮的主题数，包括牢固的；不考虑的技能不算
  * @param topicCount 有题的主题数；不考虑的技能不算
  * @param nodes      图上的圆：全部官方技能按图谱里的顺序（不考虑的留在原位），最后是项目经历
+ * @param other      其他：没对上官方技能的，图上没有它们的位置，只给数量
  * @param links      相通的地方，按图谱里的顺序
  * @param nearlyLit  快点亮的主题，差得最少的在前，最多几个；不考虑的技能不算
  */
-public record SkillMap(SkillProgress progress, int litTopics, int topicCount, List<Node> nodes, List<Link> links,
-                       List<NearlyLit> nearlyLit) {
+public record SkillMap(String graphName, SkillProgress progress, int litTopics, int topicCount, List<Node> nodes,
+                       SkillProgress other, List<Link> links, List<NearlyLit> nearlyLit) {
 
     /**
      * 图上的一个圆。

@@ -91,7 +91,8 @@ public class SkillMapService {
                 .map(topic -> new SkillMap.NearlyLit(refs.get(topic.slug()), remaining(topic.progress())))
                 .toList();
 
-        return new SkillMap(SkillProgressService.progress(rows), litTopics, considered.size(), nodes, links, nearlyLit);
+        return new SkillMap(graph.name(), SkillProgressService.progress(rows), litTopics, considered.size(), nodes,
+                SkillProgressService.progress(bySkill.getOrDefault(SkillValue.OTHER, List.of())), links, nearlyLit);
     }
 
     /** 每个主题一段，没有题的也在；没分主题的题不属于任何一段，只算在技能的数量里 */

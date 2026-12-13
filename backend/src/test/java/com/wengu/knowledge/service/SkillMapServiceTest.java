@@ -77,6 +77,8 @@ class SkillMapServiceTest {
     void 什么都没有时也画出全部技能_项目经历在第一行最右边() {
         SkillMap map = map();
 
+        assertThat(map.graphName()).isEqualTo(skillService.graph().name());
+        assertThat(map.other().total()).isZero();
         assertThat(map.nodes()).hasSize(skillService.graph().skills().size() + 1);
         assertThat(map.nodes()).extracting(SkillMap.Node::slug).startsWith("java-basics").endsWith(SkillService.PROJECT);
         assertThat(map.nodes()).allSatisfy(node -> {
@@ -210,6 +212,17 @@ class SkillMapServiceTest {
         });
         assertThat(project.lit()).isTrue();
         assertThat(map.topicCount()).isZero();
+        assertThat(map.progress().total()).isEqualTo(2);
+    }
+
+    @Test
+    void 其他只给数量_图上没有位置() {
+        add(SkillValue.OTHER, null, LEARNED, NEW);
+
+        SkillMap map = map();
+
+        assertThat(map.other().total()).isEqualTo(2);
+        assertThat(map.nodes()).extracting(SkillMap.Node::slug).doesNotContain(SkillValue.OTHER);
         assertThat(map.progress().total()).isEqualTo(2);
     }
 }
