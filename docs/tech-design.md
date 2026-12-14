@@ -152,6 +152,7 @@ frontend/src
 | rating_suggestion | AI 评分建议，每个学习会话一条（V10） | session_id（主键）、user_id、rating、analysis、weak_points（JSON，#21 用）、out_of_scope_gaps（JSON，#31 用）、model、prompt_version、prompt_tokens、completion_tokens、created_at；gap_picks（勾选加入知识库的缺口是第几条，JSON 数组，从 0 起，还没处理时为空）、gap_draft_id（由此生成的草稿）（V20，#31，决策 053），见决策 026 |
 | study_day_completion | “当天完成”的记录（V10） | id、user_id、study_date（学习日）、completed_at；(user_id, study_date) 唯一。计划变空且今天学过时写入，是事实不是计划快照，见决策 020、026 |
 | plan_pick | 用户自己加入今天的知识点（V19，#128） | id、user_id、kp_id、study_date（学习日）、created_at；(user_id, study_date, kp_id) 唯一。只在那个学习日算“今天加入的”；记的是用户的意图，不是计划快照，见决策 052 |
+| template_adoption | 一次加入官方题（V24，#144） | id、user_id、skill_slug（为空是必会清单）、status（RUNNING / READY / FAILED / CONFIRMED）、items（每道官方题最接近的知识点、没点到的要点、默认算不算同一道、用户的决定，JSON）、error、model、prompt_version、prompt_tokens、completion_tokens、created_at、finished_at、confirmed_at。见 [决策 061](./decisions/061-官方题的格式与加入方式.md) 第 6 节 |
 | extraction_draft | 一次抽取，用户确认后才生成知识点（V3 添加，V4 精简） | id、user_id、source_id（会话来源由 #31 添加，见决策 008）、created_at、confirmed_at（V6 添加）；状态不存库：确认后为 CONFIRMED，之前由批次推算（RUNNING / READY / FAILED），见决策 012、013、015 |
 | extraction_batch | 草稿中的一批，每批调用一次抽取（V4 添加） | id、user_id、draft_id、batch_no（重试时新增一行、批号不变，旧行保留）、status（PENDING / RUNNING / READY / FAILED）、questions（发给模型的题目）、context（这一批用的去重上下文，V5 添加）、covered（被已有内容覆盖的题，换回了知识点 id 或条目 id，带标题快照，V5 添加，见决策 014）、raw_output、error（原始信息，不返回前端）、error_code（失败原因的返回码，V12 添加，见决策 032）、attempts、prompt_version、model、prompt_tokens、completion_tokens（多次调用累加）、created_at、started_at、finished_at，见决策 013 |
 | extraction_draft_item | 草稿中的一个知识点（V3 添加） | id、user_id、draft_id、batch_id（V4 添加）、item_order（批内顺序）、title、summary、type、source_question_ids（如 "1,3,5"，对应 source 中的题号）、decision（确认时的处理：ACCEPTED / REJECTED，V6 添加，见决策 015） |
@@ -225,7 +226,7 @@ frontend/src
 | 技能下分主题（M3，规划中）：每个技能 3～8 个官方主题，第一个是“总览”；没关联官方题的知识点分完技能后，由 AI 在技能内选主题，不要确认、能改；官方题标主问 / 追问 / 深挖；技能详情按主题分节 | 把散的知识点收拢成从上到下的结构；放错主题只影响显示，所以自动放；关联官方题错了会漏内容，所以严、要确认；用户不用判断父子，见 [决策 056](./decisions/056-技能下分主题.md) | 技能和主题一次分完；知识点之间记父子关系；记缺口的来源题；AI 按需生成提纲 |
 | 主题分类（M3，#157）：和分技能是同一个后台任务的第二步，按技能分组发请求，只在这个技能的主题里选；选不出也写来源，算“没分主题”；改了技能没选主题时清空主题，由后端在事务提交后重新分 | 新确认的题一次分完，前端只认一份进度；每次只在 3～8 个主题里选，见 [决策 058](./decisions/058-主题分类的实现.md) | 分开排队；混着各个技能一起发请求；改技能后由前端请求重新分 |
 | 技能页（M3，#141）：一次取出用户的全部知识点，在内存里按技能和主题统计六种状态；可提取率由 review 现算、随复习进度给出；不考虑的技能是 user_settings 里的一列 JSON；分组和顺序由后端给出 | 数量和知识库用同一套规则，对得上；遗忘曲线只有一份；客户端只负责显示，见 [决策 059](./decisions/059-技能页的实现.md) | knowledge 自己算可提取率；可提取率入库；单独一张不考虑的技能表；前端分组计数 |
-| 官方题（M3，#144）：写在技能文件里，深度代替核心 / 拓展（主问、追问是核心）；类型只能是参与调度的五种；草稿靠配置开关只在本地可见；加入时单独判断“是不是同一道”，不复用草稿确认，加入的排在待学最前面 | 一个字段同时说明进不进分母和问到哪一层；官方题已经写好、只需判断重复，确认时“已有”也要能改；必会清单要尽早学到，见 [决策 061](./decisions/061-官方题的格式与加入方式.md) | 核心 / 拓展和深度并存；类型枚举挪到 common；复用草稿确认；接在待学最后；按账号区分草稿 |
+| 官方题（M3，#144）：写在技能文件里，深度代替核心 / 拓展（主问、追问是核心）；类型只能是参与调度的五种；草稿靠配置开关只在本地可见；加入时单独判断“是不是同一道”（模型逐条对照要点，代码按 2/3 下结论，用户能改），不复用草稿确认，加入的排在待学最前面 | 一个字段同时说明进不进分母和问到哪一层；官方题已经写好、只需判断重复，确认时“已有”也要能改；必会清单要尽早学到，见 [决策 061](./decisions/061-官方题的格式与加入方式.md) | 核心 / 拓展和深度并存；类型枚举挪到 common；复用草稿确认；接在待学最后；按账号区分草稿 |
 | 技能图（M3，#141）：上下级、列号和相通的主题人工写在图谱文件里，启动时检查；点亮的单位是主题，点亮、连通、快点亮由后端现算，单独一个接口 | 23 个技能人工写得完，“为什么相通”要逐条核对；和技能列表用同一份数据，数量一致，见 [决策 060](./decisions/060-技能图.md) | AI 找相通的地方；按技能点亮；自动布局的图表库；在技能总览的接口上加字段；前端判断连通 |
 | 候选知识点先“整理成题目”，再走现有的抽取和确认流程 | 粒度、类型、去重的规则只在一处维护；对话 → 题目、题目 → 知识点分开，每步都能单独检查，见 [决策 019](./decisions/019-候选知识点的提炼方式.md) | 新写一个从对话直接抽知识点的 prompt；边聊边整理 |
 | 连续学习从 M1 起记录事实：评分后的到期日、“当天完成” | 计划不存库，过去的任务事后算不回来；只记已发生的事，不存计划快照，见 [决策 020](./decisions/020-连续学习的口径.md) | 建表保存每天的计划快照；M2 再开始记录 |
@@ -420,7 +421,7 @@ M0 用 30 道样本题验证，人工修改约 12%，达到验收标准；抽取
 | 表 | 需要的内容 | 来源 |
 | --- | --- | --- |
 | extraction_draft / extraction_draft_item | 接着问的候选知识点（#31 第二步）：来源怎么记、勾选与取消怎么记，到时再定；评分缺口已经用 GAP 材料实现（决策 053） | 决策 019 |
-| knowledge_point | 主技能 `skill_slug`（为空是“其他”或还没分）和来源 `skill_source`（AI / USER / RULE / TEMPLATE，为空是还没分），V21 已加（#140，决策 057）；技能内的主题 `topic_slug`（为空是“没分主题”或还没分）和来源 `topic_source`（AI / USER / TEMPLATE，为空是还没分），V22 已加（#157，决策 058）；对应的官方题 `template_slug`、`template_version`（#144 的第 2 个 PR，决策 061） | 决策 049、056、057、058 |
+| knowledge_point | 主技能 `skill_slug`（为空是“其他”或还没分）和来源 `skill_source`（AI / USER / RULE / TEMPLATE，为空是还没分），V21 已加（#140，决策 057）；技能内的主题 `topic_slug`（为空是“没分主题”或还没分）和来源 `topic_source`（AI / USER / TEMPLATE，为空是还没分），V22 已加（#157，决策 058）；对应的官方题 `template_slug`、`template_version`（为空是没有），V24 已加（#144，决策 061） | 决策 049、056、057、058 |
 | user_settings | 不考虑的技能 `ignored_skills`（slug 的 JSON 数组，为空是没有），V23 已加（#141） | 决策 049、059 |
 
 **接口：**
@@ -436,7 +437,7 @@ M0 用 30 道样本题验证，人工修改约 12%，达到验收标准；抽取
 | 分技能 | `POST /api/knowledge-points/skill-classification` 开始给还没分的知识点分技能，立刻返回；`GET` 同一个地址查进度 `{unclassified, running, error, topicUnclassified}`，每 3 秒轮询。同一个任务先分技能、再分主题（#157）。确认草稿、改了技能没选主题时也会自动开始。后端已实现（#140、#157，决策 049、057、058） | 知识库、技能 |
 | 不考虑 / 恢复技能 | `POST /api/skills/{slug}/ignore`、`/restore`，只能是官方技能，其他的 404；写进 user_settings，后端已实现（#141，决策 049、059） | 技能 |
 | 知识库列表和详情补充 | 列表按技能筛选，参数 `skill` 取官方技能的 slug、`project`、`other`、`unclassified`；列表项和详情返回 `skill`，详情另有 `skillSource`，编辑时能改，后端已实现（#140，决策 049、057）。详情另有 `topic`（主题 slug、`none`、`unclassified`，没有主题时为 null）和 `topicSource`，编辑时能改，后端已实现（#157，决策 056、058） | 知识库 |
-| 加入官方题 | 先和已有知识点去重，用户确认后复制或关联，第 4 步定（决策 049） | 技能 |
+| 加入官方题 | `POST /api/template-adoptions`，`{skill}`，不传是必会清单：后台判断哪些已经有了，立刻返回；`GET /api/template-adoptions/{id}` 轮询，分成 `matched`（默认关联）和 `added`（默认加入）两组，每道带最接近的知识点 `existing` 和它没点到的要点 `missing`；`GET /api/template-adoptions` 取没确认的；`POST /api/template-adoptions/{id}/confirm`，`{decisions: {slug: LINKED / ADDED / SKIPPED}}` 只写改过的，结果过时返回 409。后端已实现（#144，决策 061） | 技能 |
 
 ## 待补充
 
