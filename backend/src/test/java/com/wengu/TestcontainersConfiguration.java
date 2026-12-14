@@ -10,7 +10,7 @@ import org.testcontainers.mysql.MySQLContainer;
  * 由 @ServiceConnection 把连接信息交给 Spring，不需要配置 url。运行前要先打开 Docker。
  * <p>
  * <b>所有测试共用同一个容器。</b>每种 @MockitoBean / @TestBean 的组合都是一个单独的 Spring 上下文，
- * 缓存的上下文不会关闭；容器如果跟着上下文走，测试类一多就同时开着十几个 MySQL，Docker 内存不够时新容器启动失败。
+ * 缓存的上下文不会关闭（上限在 spring.properties 里调大了：超过上限时关掉的上下文会停掉这个容器）；容器如果跟着上下文走，测试类一多就同时开着十几个 MySQL，Docker 内存不够时新容器启动失败。
  * 共用之后，各个测试自己清理用到的表，不能假设数据库是空的；要空库的测试自己建一个库（见 DefaultUserMigrationTest）。
  */
 @TestConfiguration(proxyBeanMethods = false)

@@ -512,6 +512,7 @@ public class KnowledgePointService {
      *   <li>被合并的学习记录（review_log、会话）和调度状态留在原知识点上，不搬：那是另一张卡自己的复习序列，
      *       搬过来会和主知识点的混在一起。#50 的详情通过 merged_into 把它们一起显示</li>
      *   <li>之前并进被合并者的，merged_into 改指向新的主知识点，被合并的始终指向一个还在的知识点</li>
+     *   <li>被合并的对应着官方题、主知识点没有时，这个关联转给主知识点（#144）：否则下次加入官方题时，又会多出一道一样的</li>
      *   <li>合并没有撤销</li>
      * </ul>
      *
@@ -523,7 +524,7 @@ public class KnowledgePointService {
         if (primaryId == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "没有选择主知识点");
         }
-        owned(userId, primaryId);
+        KnowledgePoint primary = owned(userId, primaryId);
         Set<Long> merged = requireAll(userId, mergedIds, false);
         if (merged.contains(primaryId)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "主知识点不能同时被合并");
@@ -540,6 +541,10 @@ public class KnowledgePointService {
             }
         }
 
+        if (primary.getTemplateSlug() == null) {
+            inheritTemplate(primaryId, merged);
+        }
+
         knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
                 .set(KnowledgePoint::getMergedInto, primaryId)
                 .eq(KnowledgePoint::getUserId, userId)
@@ -548,6 +553,23 @@ public class KnowledgePointService {
                 .set(KnowledgePoint::getDeletedAt, Instant.now(clock))
                 .set(KnowledgePoint::getMergedInto, primaryId)
                 .in(KnowledgePoint::getId, merged));
+    }
+
+    /** 被合并的里面有对应官方题的，把关联记到主知识点上；有几个时取学习顺序最前的，一个知识点只对应一道官方题 */
+    private void inheritTemplate(long primaryId, Set<Long> merged) {
+        KnowledgePoint linked = knowledgePointMapper.selectOne(new LambdaQueryWrapper<KnowledgePoint>()
+                .select(KnowledgePoint::getTemplateSlug, KnowledgePoint::getTemplateVersion)
+                .in(KnowledgePoint::getId, merged)
+                .isNotNull(KnowledgePoint::getTemplateSlug)
+                .orderByAsc(KnowledgePoint::getSortOrder)
+                .orderByAsc(KnowledgePoint::getId)
+                .last("LIMIT 1"));
+        if (linked != null) {
+            knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
+                    .set(KnowledgePoint::getTemplateSlug, linked.getTemplateSlug())
+                    .set(KnowledgePoint::getTemplateVersion, linked.getTemplateVersion())
+                    .eq(KnowledgePoint::getId, primaryId));
+        }
     }
 
     /**

@@ -33,6 +33,10 @@ public class KnowledgePoint {
     private String topicSlug;
     /** 谁分的主题；为空是还没分。项目经历、其他没有主题，也为空 */
     private TopicSource topicSource;
+    /** 对应的官方题 slug；为空是没有（V24，决策 061） */
+    private String templateSlug;
+    /** 关联或复制时官方题的版本 */
+    private Integer templateVersion;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -146,6 +150,22 @@ public class KnowledgePoint {
 
     public void setTopicSource(TopicSource topicSource) {
         this.topicSource = topicSource;
+    }
+
+    public String getTemplateSlug() {
+        return templateSlug;
+    }
+
+    public void setTemplateSlug(String templateSlug) {
+        this.templateSlug = templateSlug;
+    }
+
+    public Integer getTemplateVersion() {
+        return templateVersion;
+    }
+
+    public void setTemplateVersion(Integer templateVersion) {
+        this.templateVersion = templateVersion;
     }
 
     public Instant getCreatedAt() {
