@@ -20,7 +20,6 @@ import com.wengu.knowledge.mapper.TemplateAdoptionMapper;
 import com.wengu.knowledge.service.KnowledgePointService.NewKnowledgePoint;
 import com.wengu.skill.dto.Skill;
 import com.wengu.skill.dto.Template;
-import com.wengu.skill.dto.Tier;
 import com.wengu.skill.service.SkillService;
 import com.wengu.user.service.UserSettingsService;
 import org.slf4j.Logger;
@@ -271,15 +270,12 @@ public class TemplateAdoptionService {
         if (skill != null) {
             skills = List.of(skillService.find(skill).orElseThrow());
         } else {
-            Set<String> ignored = settingsService.ignoredSkills(userId);
-            skills = skillService.graph().skills().stream()
-                    .filter(s -> s.tier() == Tier.REQUIRED && !ignored.contains(s.slug()))
-                    .toList();
+            skills = SkillProgressService.checklistSkills(skillService.graph(), settingsService.ignoredSkills(userId));
         }
         Set<String> adopted = adoptedSlugs(userId);
         return skills.stream()
-                .flatMap(s -> skillService.templates(s.slug()).stream())
-                .filter(t -> t.depth().core() && !adopted.contains(t.slug()))
+                .flatMap(s -> skillService.coreTemplates(s.slug()).stream())
+                .filter(t -> !adopted.contains(t.slug()))
                 .toList();
     }
 
