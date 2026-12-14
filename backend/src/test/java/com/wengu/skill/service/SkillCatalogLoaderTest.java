@@ -1,7 +1,11 @@
 package com.wengu.skill.service;
 
+import com.wengu.skill.dto.Depth;
 import com.wengu.skill.dto.Skill;
 import com.wengu.skill.dto.SkillGraph;
+import com.wengu.skill.dto.Template;
+import com.wengu.skill.dto.TemplateSource;
+import com.wengu.skill.dto.TemplateStatus;
 import com.wengu.skill.dto.Tier;
 import com.wengu.skill.dto.TopicLink;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +16,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -62,12 +67,34 @@ class SkillCatalogLoaderTest {
     }
 
     private SkillGraph load() {
+        return loadCatalog().graph();
+    }
+
+    private SkillCatalogLoader.Catalog loadCatalog() {
         return SkillCatalogLoader.load(dir.toUri().toString());
     }
 
+    /** Redis 的技能文件加上官方题 */
+    private void writeRedisTemplates(String templates) throws IOException {
+        write("skills/redis.yml", skill("redis", "Redis") + "templates:\n" + templates.indent(2));
+    }
+
+    private static final String TEMPLATE = """
+            - slug: redis.first
+              version: 1
+              status: REVIEWED
+              depth: MAIN
+              topic: redis.a
+              type: MECHANISM
+              title: 第一道题？
+              summary: 要点
+              sources:
+                - { name: 官方文档, url: https://redis.io/docs/ }
+            """;
+
     @Test
     void 仓库里的内容能读出来且格式正确() {
-        SkillGraph graph = SkillCatalogLoader.load(SkillService.CONTENT_LOCATION);
+        SkillGraph graph = SkillCatalogLoader.load(SkillService.CONTENT_LOCATION).graph();
 
         assertThat(graph.name()).isEqualTo("Java 后端（校招 / 实习）");
         assertThat(graph.skills()).hasSize(23);
@@ -81,7 +108,7 @@ class SkillCatalogLoaderTest {
 
     @Test
     void 仓库里的技能图_上级在下级的正中_每条相通都有理由() {
-        SkillGraph graph = SkillCatalogLoader.load(SkillService.CONTENT_LOCATION);
+        SkillGraph graph = SkillCatalogLoader.load(SkillService.CONTENT_LOCATION).graph();
 
         assertThat(graph.skills()).filteredOn(s -> "java-basics".equals(s.parent()) || s.slug().equals("java-basics")
                         || s.slug().equals("microservices"))
@@ -265,5 +292,83 @@ class SkillCatalogLoaderTest {
                 .hasMessageContaining("mysql.a 和 redis.a 写了不止一次")
                 .hasMessageContaining("要写两个主题，现在是 [redis.a]")
                 .hasMessageContaining("redis.b 和 mysql.b 缺少 why");
+    }
+
+    // ---- 官方题（#144，决策 061） ----
+
+    @Test
+    void 官方题按文件里的顺序读出来_带上所属的技能() throws IOException {
+        writeRedisTemplates(TEMPLATE + """
+                - slug: redis.second
+                  version: 2
+                  status: DRAFT
+                  depth: DEEP
+                  topic: redis.b
+                  type: CONCEPT
+                  title: 第二道题？
+                  summary: 要点二
+                  sources:
+                    - { name: 《Redis 设计与实现》 }
+                """);
+
+        List<Template> templates = loadCatalog().templates();
+
+        assertThat(templates).containsExactly(
+                new Template("redis", "redis.first", 1, TemplateStatus.REVIEWED, Depth.MAIN, "redis.a", "MECHANISM",
+                        "第一道题？", "要点", List.of(new TemplateSource("官方文档", "https://redis.io/docs/"))),
+                new Template("redis", "redis.second", 2, TemplateStatus.DRAFT, Depth.DEEP, "redis.b", "CONCEPT",
+                        "第二道题？", "要点二", List.of(new TemplateSource("《Redis 设计与实现》", null))));
+    }
+
+    @Test
+    void 没写官方题的技能_官方题为空() {
+        assertThat(loadCatalog().templates()).isEmpty();
+    }
+
+    @Test
+    void 官方题的格式不对时一次列出全部问题() throws IOException {
+        writeRedisTemplates("""
+                - slug: mysql.wrong-skill
+                  version: 0
+                  topic: mysql.a
+                  type: SYSTEM_DESIGN
+                  title: " "
+                  summary: 要点
+                  sources:
+                    - { name: 某篇文章, url: ftp://example.com }
+                - slug: redis.no-source
+                  version: 1
+                  status: REVIEWED
+                  depth: FOLLOW_UP
+                  topic: redis.a
+                  type: CONCEPT
+                  title: 没写出处？
+                  summary: 要点
+                """);
+
+        assertThatThrownBy(this::load).hasMessageContainingAll(
+                "官方题 slug 要写成 redis.xxx，现在是 mysql.wrong-skill",
+                "mysql.wrong-skill 的 version 要从 1 开始",
+                "mysql.wrong-skill 缺少 status",
+                "mysql.wrong-skill 缺少 depth",
+                "mysql.wrong-skill 的 topic 要是这个技能的主题，现在是 mysql.a",
+                "mysql.wrong-skill 的 type 要是",
+                "mysql.wrong-skill 缺少 title 或 summary",
+                "mysql.wrong-skill 的出处网址要以 http:// 或 https:// 开头",
+                "redis.no-source 至少要写一个出处");
+    }
+
+    @Test
+    void 官方题的slug重复或和主题重名时报错() throws IOException {
+        writeRedisTemplates(TEMPLATE + TEMPLATE + TEMPLATE.replace("slug: redis.first", "slug: redis.a"));
+
+        assertThatThrownBy(this::load).hasMessageContainingAll("官方题 redis.first 重复了", "官方题 redis.a 和主题重名了");
+    }
+
+    @Test
+    void 深度写错时报错() throws IOException {
+        writeRedisTemplates(TEMPLATE.replace("depth: MAIN", "depth: CORE"));
+
+        assertThatThrownBy(this::load).hasMessageContaining("redis.yml 的格式不对");
     }
 }

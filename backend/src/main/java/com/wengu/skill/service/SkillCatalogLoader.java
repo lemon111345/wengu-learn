@@ -1,7 +1,11 @@
 package com.wengu.skill.service;
 
+import com.wengu.skill.dto.Depth;
 import com.wengu.skill.dto.Skill;
 import com.wengu.skill.dto.SkillGraph;
+import com.wengu.skill.dto.Template;
+import com.wengu.skill.dto.TemplateSource;
+import com.wengu.skill.dto.TemplateStatus;
 import com.wengu.skill.dto.Tier;
 import com.wengu.skill.dto.Topic;
 import com.wengu.skill.dto.TopicLink;
@@ -26,7 +30,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * 读官方内容的 YAML，检查格式，组装成 {@link SkillGraph}（决策 049 第 7 节、决策 056）。
+ * 读官方内容的 YAML，检查格式，组装成 {@link SkillGraph} 和官方题（决策 049 第 7 节、决策 056、061）。
  * <p>
  * 先用 SnakeYAML 解析成 Map，再用 Jackson 转成 record：SnakeYAML 只会映射到带 setter 的 JavaBean，不支持 record。
  * 转换时不认识的字段直接报错，免得把字段名写错了却悄悄地没生效。
@@ -75,7 +79,21 @@ final class SkillCatalogLoader {
     record LinkEntry(List<String> between, String why) {
     }
 
-    record SkillFile(String slug, String name, String description, List<Topic> topics) {
+    record SkillFile(String slug, String name, String description, List<Topic> topics,
+                     List<TemplateEntry> templates) {
+    }
+
+    /** 官方题在文件里的样子，字段的意思见 {@link Template} */
+    record TemplateEntry(String slug, Integer version, TemplateStatus status, Depth depth, String topic, String type,
+                         String title, String summary, List<TemplateSource> sources) {
+    }
+
+    /**
+     * 读出来的全部内容
+     *
+     * @param templates 全部官方题，包括草稿：技能按图谱里的顺序，技能内按文件里的顺序。草稿给不给人看由 SkillService 决定
+     */
+    record Catalog(SkillGraph graph, List<Template> templates) {
     }
 
     private SkillCatalogLoader() {
@@ -85,7 +103,7 @@ final class SkillCatalogLoader {
      * @param location 内容目录，以 / 结尾，如 classpath:content/；测试时用 file: 指向临时目录
      * @throws IllegalStateException 文件读不了或内容有问题，消息里列出全部问题
      */
-    static SkillGraph load(String location) {
+    static Catalog load(String location) {
         ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         GraphFile graph = read(resolver.getResource(location + GRAPH_FILE), GraphFile.class);
 
@@ -110,6 +128,7 @@ final class SkillCatalogLoader {
         }
 
         List<Skill> skills = new ArrayList<>();
+        List<Template> templates = new ArrayList<>();
         Set<String> inGraph = new HashSet<>();
         checkGraph(graph, problems);
         Map<String, SkillTree.Position> positions = SkillTree.layout(distinctRefs(graph), problems);
@@ -127,6 +146,7 @@ final class SkillCatalogLoader {
                 SkillTree.Position position = positions.getOrDefault(ref.slug(), new SkillTree.Position(0, 0));
                 skills.add(new Skill(file.slug(), file.name(), domain.name(), ref.tier(), file.description(),
                         List.copyOf(nullToEmpty(file.topics())), ref.parent(), position.column(), position.row()));
+                templates.addAll(templates(file));
             }
         }
         for (String slug : files.keySet()) {
@@ -135,11 +155,30 @@ final class SkillCatalogLoader {
             }
         }
         List<TopicLink> links = links(graph, skills, problems);
+        checkTemplateSlugs(templates, problems);
 
         if (!problems.isEmpty()) {
             throw new IllegalStateException("官方内容有问题：\n- " + String.join("\n- ", problems));
         }
-        return new SkillGraph(graph.slug(), graph.name(), List.copyOf(skills), links);
+        return new Catalog(new SkillGraph(graph.slug(), graph.name(), List.copyOf(skills), links), List.copyOf(templates));
+    }
+
+    /** 格式已经在 checkSkillFile 里查过了，有问题的最后会报错，这里只管转换 */
+    private static List<Template> templates(SkillFile file) {
+        return nullToEmpty(file.templates()).stream()
+                .map(t -> new Template(file.slug(), t.slug(), t.version() == null ? 0 : t.version(), t.status(),
+                        t.depth(), t.topic(), t.type(), t.title(), t.summary(), List.copyOf(nullToEmpty(t.sources()))))
+                .toList();
+    }
+
+    /** 官方题的 slug 在所有技能里都不能重复：用户的知识点只记 slug，不记技能 */
+    private static void checkTemplateSlugs(List<Template> templates, List<String> problems) {
+        Set<String> seen = new HashSet<>();
+        for (Template template : templates) {
+            if (template.slug() != null && !seen.add(template.slug())) {
+                problems.add("官方题 " + template.slug() + " 重复了");
+            }
+        }
     }
 
     private static <T> T read(Resource resource, Class<T> type) {
@@ -265,6 +304,56 @@ final class SkillCatalogLoader {
             }
             if (isBlank(topic.name()) || isBlank(topic.description())) {
                 problems.add(where + " 的主题 " + topic.slug() + " 缺少 name 或 description");
+            }
+        }
+        for (TemplateEntry template : nullToEmpty(file.templates())) {
+            checkTemplate(where, file.slug(), seen, template, problems);
+        }
+    }
+
+    /**
+     * 一道官方题的格式（决策 061 第 2 节）
+     *
+     * @param topics 这个技能的主题 slug
+     */
+    private static void checkTemplate(String where, String skill, Set<String> topics, TemplateEntry template,
+                                      List<String> problems) {
+        String prefix = skill + ".";
+        String slug = template.slug();
+        if (slug == null || !slug.startsWith(prefix) || !SLUG.matcher(slug.substring(prefix.length())).matches()) {
+            problems.add(where + " 的官方题 slug 要写成 " + prefix + "xxx，现在是 " + slug);
+        } else if (topics.contains(slug)) {
+            problems.add(where + " 的官方题 " + slug + " 和主题重名了");
+        }
+        String what = where + " 的官方题 " + slug;
+        if (template.version() == null || template.version() < 1) {
+            problems.add(what + " 的 version 要从 1 开始，现在是 " + template.version());
+        }
+        if (template.status() == null) {
+            problems.add(what + " 缺少 status");
+        }
+        if (template.depth() == null) {
+            problems.add(what + " 缺少 depth");
+        }
+        if (template.topic() == null || !topics.contains(template.topic())) {
+            problems.add(what + " 的 topic 要是这个技能的主题，现在是 " + template.topic());
+        }
+        if (!SkillService.TEMPLATE_TYPES.contains(template.type())) {
+            problems.add(what + " 的 type 要是 " + SkillService.TEMPLATE_TYPES + " 之一，现在是 " + template.type());
+        }
+        if (isBlank(template.title()) || isBlank(template.summary())) {
+            problems.add(what + " 缺少 title 或 summary");
+        }
+        List<TemplateSource> sources = nullToEmpty(template.sources());
+        if (sources.isEmpty()) {
+            problems.add(what + " 至少要写一个出处 sources");
+        }
+        for (TemplateSource source : sources) {
+            if (isBlank(source.name())) {
+                problems.add(what + " 有出处缺少 name");
+            }
+            if (source.url() != null && !source.url().startsWith("https://") && !source.url().startsWith("http://")) {
+                problems.add(what + " 的出处网址要以 http:// 或 https:// 开头，现在是 " + source.url());
             }
         }
     }

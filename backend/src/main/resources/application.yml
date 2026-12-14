@@ -60,6 +60,9 @@ wengu:
     # 源码抽取单次请求的超时（#90，决策 050）。一次输出近 2 万 token，实测 140～170 秒，导入 15 万字符时更长，
     # 全局的 WENGU_LLM_TIMEOUT（180 秒）不够用。抽取在后台执行，不占用请求
     timeout: ${WENGU_CODE_EXTRACTION_TIMEOUT:10m}
+  content:
+    # 草稿状态的官方题也显示（决策 061）。只在本地写内容时打开，部署时保持关闭
+    show-drafts: ${WENGU_CONTENT_SHOW_DRAFTS:false}
   skill-classification:
     # 确认草稿、改了技能之后，自动在后台分技能和主题（#140、#157，决策 057、058）。只在测试里关掉：这些测试很多，不需要都去调模型
     auto-start: true
