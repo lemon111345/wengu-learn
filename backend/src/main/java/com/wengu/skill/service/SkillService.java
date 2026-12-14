@@ -96,6 +96,11 @@ public class SkillService {
         return templatesBySkill.getOrDefault(skillSlug, List.of());
     }
 
+    /** 一个技能看得到的核心题（主问、追问，决策 061 第 1 节），按文件里的顺序；没有时为空 */
+    public List<Template> coreTemplates(String skillSlug) {
+        return templates(skillSlug).stream().filter(t -> t.depth().core()).toList();
+    }
+
     /** 看得到的官方题；草稿在没打开开关时找不到 */
     public Optional<Template> findTemplate(String slug) {
         return Optional.ofNullable(slug == null ? null : templatesBySlug.get(slug));

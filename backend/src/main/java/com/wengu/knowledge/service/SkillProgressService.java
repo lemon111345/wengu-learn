@@ -3,6 +3,8 @@ package com.wengu.knowledge.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wengu.common.exception.BusinessException;
 import com.wengu.common.result.ErrorCode;
+import com.wengu.knowledge.dto.CoreProgress;
+import com.wengu.knowledge.dto.KnowledgePointType;
 import com.wengu.knowledge.dto.SkillDetail;
 import com.wengu.knowledge.dto.SkillOverview;
 import com.wengu.knowledge.dto.SkillProgress;
@@ -13,6 +15,8 @@ import com.wengu.knowledge.mapper.KpCodeMapper;
 import com.wengu.review.dto.CardProgress;
 import com.wengu.review.service.ReviewService;
 import com.wengu.skill.dto.Skill;
+import com.wengu.skill.dto.SkillGraph;
+import com.wengu.skill.dto.Template;
 import com.wengu.skill.dto.Tier;
 import com.wengu.skill.dto.Topic;
 import com.wengu.skill.service.SkillService;
@@ -21,14 +25,18 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
  * 技能页的统计（#141，决策 049、059）：每个技能学到了什么程度，以及不考虑哪些技能。
+ * 官方核心题学到哪了（#144，决策 061 第 7 节）和用户自己的题分开数。
  * <p>
  * 和知识库列表一样，一次取出用户的全部知识点在内存里算：只有几百个，数量要全部算一遍，分着查反而更多次。
  */
@@ -65,26 +73,28 @@ public class SkillProgressService {
     public SkillOverview overview(long userId) {
         List<Row> rows = rows(userId);
         Map<String, List<Row>> bySkill = rows.stream().collect(Collectors.groupingBy(Row::skill));
+        Map<String, Row> byTemplate = byTemplate(rows);
         Set<String> ignored = settingsService.ignoredSkills(userId);
         List<Skill> skills = skillService.graph().skills();
 
         int skillCount = (int) skills.stream()
-                .filter(skill -> skillRow(skill, bySkill).progress().total() > 0)
+                .filter(skill -> progress(bySkill.getOrDefault(skill.slug(), List.of())).total() > 0)
                 .count();
         List<SkillOverview.TierGroup> tiers = Arrays.stream(Tier.values())
                 .map(tier -> new SkillOverview.TierGroup(tier, skills.stream()
                         .filter(skill -> skill.tier() == tier && !ignored.contains(skill.slug()))
-                        .map(skill -> skillRow(skill, bySkill))
+                        .map(skill -> skillRow(skill, bySkill, byTemplate))
                         .toList()))
                 .toList();
-        return new SkillOverview(skillService.graph().name(), progress(rows), skillCount, tiers,
+        return new SkillOverview(skillService.graph().name(), progress(rows), skillCount,
+                checklist(ignored, byTemplate), tiers,
                 new SkillOverview.SkillRow(SkillService.PROJECT, PROJECT_NAME, null,
-                        progress(bySkill.getOrDefault(SkillService.PROJECT, List.of()))),
+                        progress(bySkill.getOrDefault(SkillService.PROJECT, List.of())), null),
                 new SkillOverview.SkillRow(SkillValue.OTHER, OTHER_NAME, null,
-                        progress(bySkill.getOrDefault(SkillValue.OTHER, List.of()))),
+                        progress(bySkill.getOrDefault(SkillValue.OTHER, List.of())), null),
                 skills.stream()
                         .filter(skill -> ignored.contains(skill.slug()))
-                        .map(skill -> skillRow(skill, bySkill))
+                        .map(skill -> skillRow(skill, bySkill, byTemplate))
                         .toList());
     }
 
@@ -98,17 +108,21 @@ public class SkillProgressService {
         if (!SkillValue.isAssignable(slug, skillService)) {
             throw notFound(slug);
         }
-        List<Row> rows = rows(userId).stream()
+        List<Row> all = rows(userId);
+        // 从全部题里找：对应着这里的官方题的，可能被用户改到了别的技能
+        Map<String, Row> byTemplate = byTemplate(all);
+        List<Row> rows = all.stream()
                 .filter(row -> row.skill().equals(slug))
                 // 稳定排序：同一层保持取出时的学习顺序
                 .sorted(Comparator.comparing(row -> row.kp().getType().depth()))
                 .toList();
         return skillService.find(slug)
                 .map(skill -> new SkillDetail(slug, skill.name(), skill.domain(), skill.tier(), skill.description(),
-                        settingsService.ignoredSkills(userId).contains(slug), progress(rows), topicSections(skill, rows)))
+                        settingsService.ignoredSkills(userId).contains(slug), progress(rows),
+                        core(skillService.coreTemplates(slug), byTemplate), topicSections(skill, rows, byTemplate)))
                 .orElseGet(() -> new SkillDetail(slug, SkillService.PROJECT.equals(slug) ? PROJECT_NAME : OTHER_NAME,
-                        null, null, null, false, progress(rows),
-                        rows.isEmpty() ? List.of() : List.of(section(null, null, null, rows))));
+                        null, null, null, false, progress(rows), null,
+                        rows.isEmpty() ? List.of() : List.of(section(null, null, null, List.of(), rows))));
     }
 
     /** 不考虑这个技能：移到技能页最下面，知识点不动。重复标没有影响。 */
@@ -138,7 +152,8 @@ public class SkillProgressService {
         List<KnowledgePoint> kps = knowledgePointMapper.selectList(new LambdaQueryWrapper<KnowledgePoint>()
                 .select(KnowledgePoint::getId, KnowledgePoint::getTitle, KnowledgePoint::getType,
                         KnowledgePoint::getStatus, KnowledgePoint::getSkillSlug, KnowledgePoint::getSkillSource,
-                        KnowledgePoint::getTopicSlug, KnowledgePoint::getTopicSource)
+                        KnowledgePoint::getTopicSlug, KnowledgePoint::getTopicSource,
+                        KnowledgePoint::getTemplateSlug)
                 .eq(KnowledgePoint::getUserId, userId)
                 .isNull(KnowledgePoint::getDeletedAt)
                 .orderByAsc(KnowledgePoint::getSortOrder)
@@ -153,32 +168,92 @@ public class SkillProgressService {
                 .toList();
     }
 
-    private static SkillOverview.SkillRow skillRow(Skill skill, Map<String, List<Row>> bySkill) {
+    /**
+     * 必会清单包括哪些技能：必会的，去掉用户不考虑的（决策 049 第 10 节）。
+     * 加入整份清单（{@link TemplateAdoptionService}）也用它，页面上说没加入几道，加入时就判断几道。
+     */
+    static List<Skill> checklistSkills(SkillGraph graph, Set<String> ignored) {
+        return graph.skills().stream()
+                .filter(skill -> skill.tier() == Tier.REQUIRED && !ignored.contains(skill.slug()))
+                .toList();
+    }
+
+    private SkillOverview.Checklist checklist(Set<String> ignored, Map<String, Row> byTemplate) {
+        List<Skill> skills = checklistSkills(skillService.graph(), ignored);
+        List<List<Template>> covered = skills.stream()
+                .map(skill -> skillService.coreTemplates(skill.slug()))
+                .filter(templates -> !templates.isEmpty())
+                .toList();
+        CoreProgress core = core(covered.stream().flatMap(List::stream).toList(), byTemplate);
+        return core == null ? null : new SkillOverview.Checklist(core, skills.size(), covered.size());
+    }
+
+    /** 加入过的官方题各对应哪道题。正常一道只对应一个，万一有几个取学习顺序最前的，其余的照样显示在自己的题里 */
+    private static Map<String, Row> byTemplate(List<Row> rows) {
+        return rows.stream()
+                .filter(row -> row.kp().getTemplateSlug() != null)
+                .collect(Collectors.toMap(row -> row.kp().getTemplateSlug(), Function.identity(), (first, next) -> first));
+    }
+
+    /** 没有官方题时为 null */
+    private static CoreProgress core(List<Template> templates, Map<String, Row> byTemplate) {
+        if (templates.isEmpty()) {
+            return null;
+        }
+        List<Row> added = templates.stream().map(t -> byTemplate.get(t.slug())).filter(Objects::nonNull).toList();
+        int notAdded = templates.size() - added.size();
+        List<SkillStatus> statuses = new ArrayList<>(added.stream().map(Row::status).toList());
+        statuses.addAll(Collections.nCopies(notAdded, SkillStatus.NEW));
+        return new CoreProgress(SkillProgress.of(statuses), notAdded);
+    }
+
+    private SkillOverview.SkillRow skillRow(Skill skill, Map<String, List<Row>> bySkill, Map<String, Row> byTemplate) {
         return new SkillOverview.SkillRow(skill.slug(), skill.name(), skill.domain(),
-                progress(bySkill.getOrDefault(skill.slug(), List.of())));
+                progress(bySkill.getOrDefault(skill.slug(), List.of())),
+                core(skillService.coreTemplates(skill.slug()), byTemplate));
     }
 
     /** 每个主题一节，没有题的也在；分不出主题的和还没分的合成最后一节，没有就不加 */
-    private List<SkillDetail.Section> topicSections(Skill skill, List<Row> rows) {
+    private List<SkillDetail.Section> topicSections(Skill skill, List<Row> rows, Map<String, Row> byTemplate) {
+        Map<String, List<Template>> templates = skillService.templates(skill.slug()).stream()
+                .collect(Collectors.groupingBy(Template::topic));
         Map<String, List<Row>> byTopic = rows.stream().collect(Collectors.groupingBy(row -> {
             String topic = TopicValue.of(row.kp(), skillService);
             return SkillValue.UNCLASSIFIED.equals(topic) ? TopicValue.NONE : topic;
         }));
         List<SkillDetail.Section> sections = new ArrayList<>();
         for (Topic topic : skill.topics()) {
-            sections.add(section(topic.slug(), topic.name(), topic.description(),
+            List<SkillDetail.TemplateItem> official = templates.getOrDefault(topic.slug(), List.of()).stream()
+                    .map(t -> new SkillDetail.TemplateItem(t.slug(), t.title(), KnowledgePointType.valueOf(t.type()),
+                            t.depth(), byTemplate.containsKey(t.slug()) ? item(byTemplate.get(t.slug())) : null))
+                    .toList();
+            sections.add(section(topic.slug(), topic.name(), topic.description(), official,
                     byTopic.getOrDefault(topic.slug(), List.of())));
         }
         if (byTopic.containsKey(TopicValue.NONE)) {
-            sections.add(section(TopicValue.NONE, NO_TOPIC_NAME, null, byTopic.get(TopicValue.NONE)));
+            sections.add(section(TopicValue.NONE, NO_TOPIC_NAME, null, List.of(), byTopic.get(TopicValue.NONE)));
         }
         return sections;
     }
 
-    private static SkillDetail.Section section(String slug, String name, String description, List<Row> rows) {
-        return new SkillDetail.Section(slug, name, description, progress(rows), rows.stream()
-                .map(row -> new SkillDetail.Item(row.kp().getId(), row.kp().getTitle(), row.kp().getType(), row.status()))
+    /**
+     * 对应着官方题的，只有就在这一节时才不重复列出。用户把它改到别处的，官方题留在官方的主题里，
+     * 它照样列在用户放的地方：每一节的数量才和列出来的对得上。官方题撤下了的也照样列出。
+     *
+     * @param rows 用户放在这一节的题
+     */
+    private static SkillDetail.Section section(String slug, String name, String description,
+                                               List<SkillDetail.TemplateItem> templates, List<Row> rows) {
+        Set<Long> shown = templates.stream().map(SkillDetail.TemplateItem::kp).filter(Objects::nonNull)
+                .map(SkillDetail.Item::id).collect(Collectors.toSet());
+        return new SkillDetail.Section(slug, name, description, progress(rows), templates, rows.stream()
+                .filter(row -> !shown.contains(row.kp().getId()))
+                .map(SkillProgressService::item)
                 .toList());
+    }
+
+    private static SkillDetail.Item item(Row row) {
+        return new SkillDetail.Item(row.kp().getId(), row.kp().getTitle(), row.kp().getType(), row.status());
     }
 
     static SkillProgress progress(List<Row> rows) {

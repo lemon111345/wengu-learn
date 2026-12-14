@@ -75,6 +75,9 @@ class TemplateAdoptionServiceTest {
     private KnowledgeLibraryService libraryService;
 
     @Autowired
+    private SkillProgressService skillProgressService;
+
+    @Autowired
     private ReviewService reviewService;
 
     @Autowired
@@ -495,5 +498,20 @@ class TemplateAdoptionServiceTest {
         long another = all().stream().filter(kp -> "redis.common-types".equals(kp.getTemplateSlug())).findFirst().orElseThrow().getId();
         knowledgePointService.merge(userId, mine, List.of(another));
         assertThat(load(mine).getTemplateSlug()).isEqualTo("redis.why-fast");
+    }
+
+    @Test
+    void 技能页说没加入几道_发起时就判断几道() {
+        long own = redisKp("自己的");
+        matches(Map.of(core.getFirst(), own));
+        TemplateAdoptionView first = judged(SKILL);
+        Map<String, AdoptionDecision> skipped = Map.of(core.getLast(), AdoptionDecision.SKIPPED);
+        service.confirm(userId, first.id(), new ConfirmAdoptionRequest(skipped));
+
+        int notAdded = skillProgressService.overview(userId).checklist().core().notAdded();
+        TemplateAdoptionView checklist = judged(null);
+
+        assertThat(notAdded).isEqualTo(checklist.matched().size() + checklist.added().size()).isPositive();
+        assertThat(skillProgressService.detail(userId, SKILL).core().notAdded()).isEqualTo(1);
     }
 }
