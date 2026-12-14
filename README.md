@@ -177,8 +177,12 @@ cd backend
 
 个人的工作偏好可以写进仓库根目录的 `CLAUDE.local.md`，它和 CLAUDE.md 一起加载，已被 `.gitignore` 忽略。
 
+想补充或修改官方题（技能图谱里每个技能的题目和要点），见[官方内容贡献指南](docs/content-guide.md)。
+
 ## 许可
 
 [GNU AGPL-3.0](LICENSE)。可以自由使用、修改和自部署；如果修改后通过网络对外提供服务，需要按同样的许可公开修改后的完整源码。
 
 本项目包含移植自第三方开源项目的代码（MIT 许可），见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+官方内容（`backend/src/main/resources/content/` 里的技能图谱、主题和官方题）另以 [CC BY-SA 4.0](backend/src/main/resources/content/LICENSE) 发布：可以复制、改编和再分发，包括商用，但要署名并以同样的许可发布改编后的内容。
