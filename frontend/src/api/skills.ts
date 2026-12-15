@@ -46,13 +46,35 @@ export interface SkillProgress {
   counts: Record<SkillStatus, number>
 }
 
+/**
+ * 一组官方核心题（主问、追问）学到哪了（决策 061 第 7 节）。和只数你自己的题的 progress 分开给
+ */
+export interface CoreProgress {
+  /** 加入过的用你那道题的状态，没加入的算没学 */
+  progress: SkillProgress
+  /** 几道还没加入 */
+  notAdded: number
+}
+
+/** 必会清单：必会技能的核心题合起来，不含不考虑的技能 */
+export interface Checklist {
+  core: CoreProgress
+  /** 清单包括几个技能 */
+  skillCount: number
+  /** 其中几个已经有官方题。官方题是一个技能一个技能写的，没写全时页面要写明 */
+  coveredCount: number
+}
+
 export interface SkillRow {
   /** 技能 slug、project 或 other */
   slug: string
   name: string
   /** 项目经历、其他没有 */
   domain: string | null
+  /** 你的题 */
   progress: SkillProgress
+  /** 官方核心题；这个技能还没有官方题时为 null，项目经历、其他始终为 null */
+  core: CoreProgress | null
 }
 
 export interface SkillOverview {
@@ -61,6 +83,8 @@ export interface SkillOverview {
   progress: SkillProgress
   /** 分在几个官方技能里 */
   skillCount: number
+  /** 还没有官方题时为 null，汇总照旧显示你的知识点 */
+  checklist: Checklist | null
   /** 必会、常考、加分，不含不考虑的技能 */
   tiers: { tier: Tier; skills: SkillRow[] }[]
   project: SkillRow
@@ -75,12 +99,32 @@ export interface SkillItem {
   status: SkillStatus
 }
 
+/** 官方题的深度（决策 056）：主问、追问是核心题，深挖只列出不计数 */
+export type Depth = 'MAIN' | 'FOLLOW_UP' | 'DEEP'
+
+/** 一道官方题，始终在官方给它定的主题里 */
+export interface TemplateItem {
+  slug: string
+  /** 官方的标题，你那道的可能不一样 */
+  title: string
+  type: KnowledgePointType
+  depth: Depth
+  /** 对应你的哪道题，状态看它；没加入时为 null */
+  kp: SkillItem | null
+  /** 对应的那道题就放在这一节、算在这一节的数量里。被你改到别处时为 false，它列在你放的那一节的 items 里 */
+  inSection: boolean
+}
+
 export interface SkillSection {
   /** 主题 slug；none 是“没分主题”；项目经历、其他不分主题，为 null */
   slug: string | null
   name: string | null
   description: string | null
+  /** 你放在这一节的题，包括对应着官方题的；没加入的官方题不算 */
   progress: SkillProgress
+  /** 官方题，包括深挖和没加入的，按文件里的顺序 */
+  templates: TemplateItem[]
+  /** 你自己的题：放在这一节、没有显示在 templates 里的 */
   items: SkillItem[]
 }
 
@@ -92,7 +136,10 @@ export interface SkillDetail {
   tier: Tier | null
   description: string | null
   ignored: boolean
+  /** 你的题 */
   progress: SkillProgress
+  /** 官方核心题；没有官方题时为 null */
+  core: CoreProgress | null
   sections: SkillSection[]
 }
 

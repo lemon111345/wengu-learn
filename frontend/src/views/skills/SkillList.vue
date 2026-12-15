@@ -1,18 +1,21 @@
 <script setup lang="ts">
 // 技能列表（ui.md 5.14，#141，决策 059）：手机上只有它，桌面上用来看精确的数量。
 // 分组、顺序、数量都由后端给出
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ApiError } from '@/api/http'
 import { restoreSkill, type SkillOverview, type SkillRow, type Tier } from '@/api/skills'
 import LevelDot from '@/components/LevelDot.vue'
 import { skillStatusDots, skillStatusLabels, skillStatusOrder, tierLabels } from '@/utils/labels'
-import { isEmpty } from './format'
+import { checklistText, isEmpty } from './format'
 import SkillBar from './SkillBar.vue'
 import SkillRowItem from './SkillRowItem.vue'
 import StatusGuide from './StatusGuide.vue'
 
-defineProps<{ overview: SkillOverview }>()
+const props = defineProps<{ overview: SkillOverview }>()
+
+/** 汇总面板：有官方题之后是必会清单，数官方核心题；之前数你自己的全部知识点（决策 061 第 7 节） */
+const summary = computed(() => props.overview.checklist?.core.progress ?? props.overview.progress)
 
 const emit = defineEmits<{
   /** 恢复了一个技能，分组变了，要重新取 */
@@ -43,14 +46,15 @@ async function restore(skill: SkillRow) {
   <div class="layout">
     <main class="main">
       <section class="panel summary">
-        <h2>你的知识点</h2>
-        <SkillBar :progress="overview.progress" :height="10" />
+        <h2>{{ overview.checklist ? '必会清单' : '你的知识点' }}</h2>
+        <SkillBar :progress="summary" :height="10" />
         <ul class="legend">
           <li v-for="s in skillStatusOrder" :key="s">
-            <LevelDot :dot="skillStatusDots[s]" />{{ skillStatusLabels[s] }} {{ overview.progress.counts[s] }}
+            <LevelDot :dot="skillStatusDots[s]" />{{ skillStatusLabels[s] }} {{ summary.counts[s] }}
           </li>
         </ul>
-        <p v-if="isEmpty(overview.progress)" class="muted">
+        <p v-if="overview.checklist" class="muted">{{ checklistText(overview.checklist) }}</p>
+        <p v-else-if="isEmpty(overview.progress)" class="muted">
           还没有知识点，<RouterLink to="/import">导入资料</RouterLink>后会分到下面的技能里。
         </p>
         <p v-else class="muted">

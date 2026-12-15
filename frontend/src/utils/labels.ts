@@ -1,6 +1,6 @@
 // 后端枚举在界面上的名称和颜色
 import type { Mastery } from '@/api/knowledgePoints'
-import type { SkillStatus, Tier, TopicState } from '@/api/skills'
+import type { Depth, SkillStatus, Tier, TopicState } from '@/api/skills'
 import type { KnowledgePointType, Rating } from '@/api/types'
 
 export const typeLabels: Record<KnowledgePointType, string> = {
@@ -65,6 +65,9 @@ export const masteryDots: Record<Mastery, LevelDotStyle> = {
 
 /** 技能的档位（决策 049） */
 export const tierLabels: Record<Tier, string> = { REQUIRED: '必会', COMMON: '常考', BONUS: '加分' }
+
+/** 官方题的深度（决策 056） */
+export const depthLabels: Record<Depth, string> = { MAIN: '主问', FOLLOW_UP: '追问', DEEP: '深挖' }
 
 /** 技能条上的五种状态，从左到右（ui.md 第 3 节）；只收录的不画在技能条上 */
 export const skillStatusOrder: SkillStatus[] = ['SOLID', 'KNOWN', 'LEARNED', 'DIMMED', 'NEW']
