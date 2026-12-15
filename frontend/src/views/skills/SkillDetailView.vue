@@ -10,6 +10,7 @@ import { fetchSkillDetail, ignoreSkill, restoreSkill, type SkillDetail } from '@
 import PageHeader from '@/components/PageHeader.vue'
 import { useShortcut } from '@/shortcuts/useShortcut'
 import { tierLabels } from '@/utils/labels'
+import AdoptEntry from './AdoptEntry.vue'
 import DetailSection from './DetailSection.vue'
 import { coreText, isEmpty, notAddedText } from './format'
 import SkillBar from './SkillBar.vue'
@@ -122,6 +123,7 @@ useShortcut('Escape', back)
           <p class="muted">
             {{ coreText(detail.core) }}<template v-if="detail.core.notAdded > 0">；{{ notAddedText(detail.core) }}</template>
           </p>
+          <AdoptEntry :skill="detail.slug" :not-added="detail.core.notAdded" label="加入核心题" />
         </section>
         <DetailSection v-for="section in detail.sections" :key="section.slug ?? ''" :section="section" />
       </template>

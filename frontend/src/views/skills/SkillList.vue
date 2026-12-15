@@ -7,6 +7,7 @@ import { ApiError } from '@/api/http'
 import { restoreSkill, type SkillOverview, type SkillRow, type Tier } from '@/api/skills'
 import LevelDot from '@/components/LevelDot.vue'
 import { skillStatusDots, skillStatusLabels, skillStatusOrder, tierLabels } from '@/utils/labels'
+import AdoptEntry from './AdoptEntry.vue'
 import { checklistText, isEmpty } from './format'
 import SkillBar from './SkillBar.vue'
 import SkillRowItem from './SkillRowItem.vue'
@@ -53,7 +54,10 @@ async function restore(skill: SkillRow) {
             <LevelDot :dot="skillStatusDots[s]" />{{ skillStatusLabels[s] }} {{ summary.counts[s] }}
           </li>
         </ul>
-        <p v-if="overview.checklist" class="muted">{{ checklistText(overview.checklist) }}</p>
+        <template v-if="overview.checklist">
+          <p class="muted">{{ checklistText(overview.checklist) }}</p>
+          <AdoptEntry :skill="null" :not-added="overview.checklist.core.notAdded" label="加入必会清单" />
+        </template>
         <p v-else-if="isEmpty(overview.progress)" class="muted">
           还没有知识点，<RouterLink to="/import">导入资料</RouterLink>后会分到下面的技能里。
         </p>
