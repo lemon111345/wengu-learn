@@ -223,12 +223,12 @@ public class SkillProgressService {
         }));
         List<SkillDetail.Section> sections = new ArrayList<>();
         for (Topic topic : skill.topics()) {
+            List<Row> placed = byTopic.getOrDefault(topic.slug(), List.of());
+            Set<Long> placedIds = placed.stream().map(row -> row.kp().getId()).collect(Collectors.toSet());
             List<SkillDetail.TemplateItem> official = templates.getOrDefault(topic.slug(), List.of()).stream()
-                    .map(t -> new SkillDetail.TemplateItem(t.slug(), t.title(), KnowledgePointType.valueOf(t.type()),
-                            t.depth(), byTemplate.containsKey(t.slug()) ? item(byTemplate.get(t.slug())) : null))
+                    .map(t -> templateItem(t, byTemplate.get(t.slug()), placedIds))
                     .toList();
-            sections.add(section(topic.slug(), topic.name(), topic.description(), official,
-                    byTopic.getOrDefault(topic.slug(), List.of())));
+            sections.add(section(topic.slug(), topic.name(), topic.description(), official, placed));
         }
         if (byTopic.containsKey(TopicValue.NONE)) {
             sections.add(section(TopicValue.NONE, NO_TOPIC_NAME, null, List.of(), byTopic.get(TopicValue.NONE)));
@@ -250,6 +250,16 @@ public class SkillProgressService {
                 .filter(row -> !shown.contains(row.kp().getId()))
                 .map(SkillProgressService::item)
                 .toList());
+    }
+
+    /**
+     * @param row    对应的那道题；没加入时为 null
+     * @param placed 用户放在这一节的题的 id
+     */
+    private static SkillDetail.TemplateItem templateItem(Template template, Row row, Set<Long> placed) {
+        return new SkillDetail.TemplateItem(template.slug(), template.title(),
+                KnowledgePointType.valueOf(template.type()), template.depth(), row == null ? null : item(row),
+                row != null && placed.contains(row.kp().getId()));
     }
 
     private static SkillDetail.Item item(Row row) {

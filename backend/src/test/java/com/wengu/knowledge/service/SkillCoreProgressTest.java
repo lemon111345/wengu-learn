@@ -187,7 +187,9 @@ class SkillCoreProgressTest {
         assertThat(main.type()).isEqualTo(KnowledgePointType.COMPARISON);
         assertThat(main.kp()).isEqualTo(
                 new SkillDetail.Item(linked, "我的写法", KnowledgePointType.CONCEPT, SkillStatus.KNOWN));
+        assertThat(main.inSection()).isTrue();
         assertThat(template(section, DEEP).kp()).isNull();
+        assertThat(template(section, DEEP).inSection()).isFalse();
         assertThat(section.items()).extracting(SkillDetail.Item::id).containsExactly(own);
         assertThat(section.progress().total()).isEqualTo(2);
     }
@@ -200,6 +202,8 @@ class SkillCoreProgressTest {
         SkillDetail.Section official = section(SKILL, TOPIC);
         assertThat(template(official, MAIN).kp().id()).isEqualTo(otherTopic);
         assertThat(template(official, DEEP).kp().id()).isEqualTo(otherSkill);
+        // 不算在这一节：技能图上画在用户放的地方
+        assertThat(official.templates()).noneMatch(SkillDetail.TemplateItem::inSection);
         assertThat(official.items()).isEmpty();
         assertThat(official.progress().total()).isZero();
         assertThat(section(SKILL, "redis.ha").items()).extracting(SkillDetail.Item::id).containsExactly(otherTopic);
