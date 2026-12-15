@@ -437,7 +437,7 @@ M0 用 30 道样本题验证，人工修改约 12%，达到验收标准；抽取
 | 分技能 | `POST /api/knowledge-points/skill-classification` 开始给还没分的知识点分技能，立刻返回；`GET` 同一个地址查进度 `{unclassified, running, error, topicUnclassified}`，每 3 秒轮询。同一个任务先分技能、再分主题（#157）。确认草稿、改了技能没选主题时也会自动开始。后端已实现（#140、#157，决策 049、057、058） | 知识库、技能 |
 | 不考虑 / 恢复技能 | `POST /api/skills/{slug}/ignore`、`/restore`，只能是官方技能，其他的 404；写进 user_settings，后端已实现（#141，决策 049、059） | 技能 |
 | 知识库列表和详情补充 | 列表按技能筛选，参数 `skill` 取官方技能的 slug、`project`、`other`、`unclassified`；列表项和详情返回 `skill`，详情另有 `skillSource`，编辑时能改，后端已实现（#140，决策 049、057）。详情另有 `topic`（主题 slug、`none`、`unclassified`，没有主题时为 null）和 `topicSource`，编辑时能改，后端已实现（#157，决策 056、058） | 知识库 |
-| 加入官方题 | `POST /api/template-adoptions`，`{skill}`，不传是必会清单：后台判断哪些已经有了，立刻返回；`GET /api/template-adoptions/{id}` 轮询，分成 `matched`（默认关联）和 `added`（默认加入）两组，每道带最接近的知识点 `existing` 和它没点到的要点 `missing`；`GET /api/template-adoptions` 取没确认的；`POST /api/template-adoptions/{id}/confirm`，`{decisions: {slug: LINKED / ADDED / SKIPPED}}` 只写改过的，结果过时返回 409。后端已实现（#144，决策 061） | 技能 |
+| 加入官方题 | `POST /api/template-adoptions`，`{skill}`，不传是必会清单：后台判断哪些已经有了，立刻返回；`GET /api/template-adoptions/{id}` 轮询，分成 `matched`（默认关联）和 `added`（默认加入）两组，每道带最接近的知识点 `existing` 和它没点到的要点 `missing`；`GET /api/template-adoptions` 取没确认的；`POST /api/template-adoptions/{id}/confirm`，`{decisions: {slug: LINKED / ADDED / SKIPPED}}` 只写改过的，结果过时返回 409。已实现，页面见 ui.md 5.14“加入核心题”（#144，决策 061） | 技能 |
 
 ## 待补充
 
