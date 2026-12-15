@@ -1,5 +1,5 @@
 // 技能页上的数量文字（ui.md 5.14）
-import type { MapNode, SkillProgress } from '@/api/skills'
+import type { Checklist, CoreProgress, MapNode, SkillProgress } from '@/api/skills'
 import { skillStatusLabels, skillStatusOrder } from '@/utils/labels'
 
 /** 一道题都没有：只收录的也没有 */
@@ -27,6 +27,30 @@ export function progressText(progress: SkillProgress, total: (n: number) => stri
     parts.push(`${skillStatusLabels.RECORD_ONLY} ${counts.RECORD_ONLY}`)
   }
   return parts.map((part) => part.replaceAll(' ', '\u00a0')).join(' · ')
+}
+
+/** 核心题的数量文字，如“核心 12 · 学过 4 · 没学 8”。技能列表的一行和技能详情的“核心题”面板都用它 */
+export function coreText(core: CoreProgress): string {
+  return progressText(core.progress, (n) => `核心 ${n}`)
+}
+
+/** 没加入的官方题算作没学，单独说一句，否则“没学 8”里分不清哪些根本还没加入（决策 061 第 7 节）。全加入了为空 */
+export function notAddedText(core: CoreProgress): string {
+  return core.notAdded > 0 ? `其中 ${core.notAdded} 道还没加入，算作没学` : ''
+}
+
+/**
+ * 必会清单下面的灰字。官方题是一个技能一个技能写的，没写全时要写明几个技能有，
+ * 否则学完 Redis 的 12 道会以为必会的都学完了（决策 061 第 7 节）
+ */
+export function checklistText(checklist: Checklist): string {
+  const { core, skillCount, coveredCount } = checklist
+  const text =
+    coveredCount < skillCount
+      ? `必会的 ${skillCount} 个技能里，${coveredCount} 个有官方题，核心题共 ${core.progress.total} 道`
+      : `必会的 ${skillCount} 个技能里的核心题，共 ${core.progress.total} 道`
+  const notAdded = notAddedText(core)
+  return notAdded ? `${text}；${notAdded}` : text
 }
 
 /** 学过几道：除了没学的都算，包括已会和变暗的 */

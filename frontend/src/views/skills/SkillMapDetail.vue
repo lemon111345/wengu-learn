@@ -3,7 +3,14 @@
 // 主题的状态和相通的地方来自技能图的接口；每道题一个小点，另外取技能详情
 import { computed, ref, watch } from 'vue'
 import { ApiError } from '@/api/http'
-import { fetchSkillDetail, type MapLink, type MapNode, type SkillDetail, type SkillSection } from '@/api/skills'
+import {
+  fetchSkillDetail,
+  type MapLink,
+  type MapNode,
+  type SkillDetail,
+  type SkillItem,
+  type SkillSection,
+} from '@/api/skills'
 import LevelDot from '@/components/LevelDot.vue'
 import { skillStatusDots, skillStatusLabels, topicStateLabels } from '@/utils/labels'
 import { learnedCount, nodeSummary } from './format'
@@ -61,6 +68,15 @@ function stateText(section: SkillSection): string {
   return state ? `${topicStateLabels[state]} ${count}` : count
 }
 
+/**
+ * 放在这个主题的题，一道一个点，和数量对得上。对应着官方题的列在 templates 里，没加入的官方题不画
+ * （技能图不看没加入的，决策 061 第 7 节）；被你改到别处的，画在你放的地方
+ */
+function placed(section: SkillSection): SkillItem[] {
+  const official = section.templates.flatMap((t) => (t.inSection && t.kp ? [t.kp] : []))
+  return [...official, ...section.items]
+}
+
 /** 这个主题和谁相通：另一头的主题和理由 */
 function related(section: SkillSection) {
   return props.links
@@ -88,8 +104,8 @@ function related(section: SkillSection) {
         <h3>
           {{ section.name ?? '全部题目' }}<span class="muted state">{{ stateText(section) }}</span>
         </h3>
-        <ul v-if="section.items.length > 0" class="dots">
-          <li v-for="item in section.items" :key="item.id" :title="`${item.title}（${skillStatusLabels[item.status]}）`">
+        <ul v-if="placed(section).length > 0" class="dots">
+          <li v-for="item in placed(section)" :key="item.id" :title="`${item.title}（${skillStatusLabels[item.status]}）`">
             <LevelDot :dot="skillStatusDots[item.status]" />
           </li>
         </ul>

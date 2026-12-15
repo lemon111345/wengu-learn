@@ -1,16 +1,18 @@
 <script setup lang="ts">
-// 技能详情 /skills/:slug（ui.md 5.14，#141）：这个技能的题按主题分节，每题带状态。
+// 技能详情 /skills/:slug（ui.md 5.14，#141）：这个技能的题按主题分节，每题带状态；
+// 有官方题之后，顶部是核心题汇总，每节先列官方题（#144，决策 061 第 7 节）。
 // 项目经历、其他也用这一页：没有主题和档位，题目直接列出，也不能标为不考虑
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError } from '@/api/http'
 import { fetchSkillDetail, ignoreSkill, restoreSkill, type SkillDetail } from '@/api/skills'
-import LevelDot from '@/components/LevelDot.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useShortcut } from '@/shortcuts/useShortcut'
-import { skillStatusDots, skillStatusLabels, tierLabels, typeLabels } from '@/utils/labels'
-import { isEmpty, progressText } from './format'
+import { tierLabels } from '@/utils/labels'
+import DetailSection from './DetailSection.vue'
+import { coreText, isEmpty, notAddedText } from './format'
+import SkillBar from './SkillBar.vue'
 
 const props = defineProps<{ slug: string }>()
 const router = useRouter()
@@ -21,6 +23,12 @@ const busy = ref(false)
 
 /** 只有官方技能有档位，也只有它们能标为不考虑 */
 const official = computed(() => detail.value !== null && detail.value.tier !== null)
+
+/** 你的题和官方题都没有。只看你的题的话，有官方题、你还一道没加入的技能会显示成“还没有知识点” */
+const empty = computed(() => {
+  const d = detail.value
+  return d !== null && isEmpty(d.progress) && d.sections.every((s) => s.templates.length === 0)
+})
 
 async function load() {
   const slug = props.slug
@@ -105,29 +113,17 @@ useShortcut('Escape', back)
         <el-button link type="primary" :disabled="busy" @click="toggleIgnored">恢复</el-button>
       </div>
       <p v-if="detail.description" class="muted">{{ detail.description }}</p>
-      <p v-if="isEmpty(detail.progress)">{{ official ? '这个技能' : '这里' }}还没有知识点。</p>
+      <p v-if="empty">{{ official ? '这个技能' : '这里' }}还没有知识点。</p>
       <template v-else>
-        <section v-for="section in detail.sections" :key="section.slug ?? ''" class="section">
-          <div v-if="section.name" class="section-head">
-            <h2>{{ section.name }}</h2>
-            <span v-if="!isEmpty(section.progress)" class="muted">{{
-              progressText(section.progress, (n) => `${n} 道`)
-            }}</span>
-            <p v-if="section.description" class="muted section-description">{{ section.description }}</p>
-          </div>
-          <p v-if="section.items.length === 0" class="muted">还没有</p>
-          <ul v-else class="items">
-            <li v-for="item in section.items" :key="item.id">
-              <RouterLink :to="{ path: '/library', query: { kp: item.id } }" class="item">
-                <span class="type"><span class="tag">{{ typeLabels[item.type] }}</span></span>
-                <span class="title">{{ item.title }}</span>
-                <span class="status">
-                  <LevelDot :dot="skillStatusDots[item.status]" />{{ skillStatusLabels[item.status] }}
-                </span>
-              </RouterLink>
-            </li>
-          </ul>
+        <!-- 核心题汇总：没加入的算没学，深挖不计数 -->
+        <section v-if="detail.core" class="panel core">
+          <h2>核心题</h2>
+          <SkillBar :progress="detail.core.progress" :height="10" />
+          <p class="muted">
+            {{ coreText(detail.core) }}<template v-if="detail.core.notAdded > 0">；{{ notAddedText(detail.core) }}</template>
+          </p>
         </section>
+        <DetailSection v-for="section in detail.sections" :key="section.slug ?? ''" :section="section" />
       </template>
     </main>
   </div>
@@ -215,73 +211,17 @@ h1 {
   flex: 1;
 }
 
-.section {
+/* 核心题汇总（ui.md 5.14） */
+.panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.section-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 12px;
-}
-
-h2 {
-  font-family: var(--wg-font-serif);
-  font-size: 15px;
-}
-
-.section-description {
-  flex-basis: 100%;
-}
-
-.items {
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--wg-border);
-  border-radius: var(--wg-radius-card);
-  list-style: none;
-  overflow: hidden;
-}
-
-.items li + li {
-  border-top: 1px solid var(--wg-tag-bg);
-}
-
-.item {
-  display: flex;
-  align-items: center;
   gap: 12px;
-  min-height: 48px;
-  padding: 8px 16px;
-  color: var(--wg-text);
+  padding: 20px 24px;
+  border: 1px solid var(--wg-border);
+  border-radius: var(--wg-radius-panel);
 }
 
-.item:hover {
-  background: var(--wg-surface);
-  color: var(--wg-text);
-}
-
-/* 类型标签宽度不一，固定一列，标题才能对齐 */
-.type {
-  flex: none;
-  width: 80px;
-}
-
-.title {
-  flex: 1;
-  min-width: 0;
-}
-
-.status {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: 60px;
-  color: var(--wg-text-muted);
-  font-size: 13px;
+.panel h2 {
+  font-size: 16px;
 }
 </style>

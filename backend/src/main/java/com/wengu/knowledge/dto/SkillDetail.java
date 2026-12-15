@@ -36,10 +36,13 @@ public record SkillDetail(String slug, String name, String domain, Tier tier, St
     /**
      * 一道官方题，始终在官方给它定的主题里。
      *
-     * @param title 官方题的标题，你那道的可能不一样
-     * @param kp    对应你的哪道题，状态看它；没加入时为 null
+     * @param title     官方题的标题，你那道的可能不一样
+     * @param kp        对应你的哪道题，状态看它；没加入时为 null
+     * @param inSection 对应的那道题就放在这一节，算在这一节的 progress 里。没加入、被你改到别的主题或技能时为 false，
+     *                  这时它列在你放的那一节的 items 里。技能图上每道题画一个点，靠它才不会漏掉或画两遍
      */
-    public record TemplateItem(String slug, String title, KnowledgePointType type, Depth depth, Item kp) {
+    public record TemplateItem(String slug, String title, KnowledgePointType type, Depth depth, Item kp,
+                               boolean inSection) {
     }
 
     /** 一道题 */
