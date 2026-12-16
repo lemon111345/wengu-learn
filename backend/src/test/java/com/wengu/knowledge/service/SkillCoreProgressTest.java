@@ -11,6 +11,10 @@ import com.wengu.knowledge.entity.KnowledgePoint;
 import com.wengu.knowledge.entity.SkillSource;
 import com.wengu.knowledge.entity.TopicSource;
 import com.wengu.knowledge.mapper.KnowledgePointMapper;
+import com.wengu.review.entity.ReviewLog;
+import com.wengu.review.fsrs.Rating;
+import com.wengu.review.fsrs.State;
+import com.wengu.review.mapper.ReviewLogMapper;
 import com.wengu.skill.dto.Depth;
 import com.wengu.skill.dto.Template;
 import com.wengu.skill.dto.Tier;
@@ -21,7 +25,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.convention.TestBean;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -44,8 +53,22 @@ class SkillCoreProgressTest {
     private static final String MAIN = "redis.rdb-vs-aof";
     private static final String DEEP = "redis.aof-rewrite";
 
+    /** 北京时间 12 月 16 日 10:00，这个学习日从 12 月 15 日 20:00Z 开始 */
+    private static final Instant NOW = Instant.parse("2026-12-16T02:00:00Z");
+    private static final Instant DAY_START = Instant.parse("2026-12-15T20:00:00Z");
+
+    @TestBean(name = "clock")
+    private Clock clock;
+
+    static Clock clock() {
+        return Clock.fixed(NOW, ZoneOffset.UTC);
+    }
+
     @Autowired
     private SkillProgressService service;
+
+    @Autowired
+    private ReviewLogMapper reviewLogMapper;
 
     @Autowired
     private SkillMapService mapService;
@@ -166,6 +189,77 @@ class SkillCoreProgressTest {
         assertThat(overview.checklist()).isNull();
         assertThat(overview.ignored()).filteredOn(row -> row.slug().equals(SKILL)).singleElement()
                 .satisfies(row -> assertCore(row.core(), 1, coreCount - 1, coreCount - 1));
+    }
+
+    // ---- 必会清单还要多久（#147，决策 062 第 5 节） ----
+
+    private static final AtomicLong NEXT_KP = new AtomicLong(1);
+
+    /** 在某个时刻学了一个：first 为 true 是新学，否则是复习 */
+    private void log(Instant at, boolean first) {
+        ReviewLog log = new ReviewLog();
+        log.setUserId(userId);
+        log.setKpId(NEXT_KP.getAndIncrement());
+        log.setRatingUser(Rating.GOOD);
+        log.setStateBefore(State.LEARNING);
+        log.setFirstReview(first);
+        log.setReviewedAt(at);
+        reviewLogMapper.insert(log);
+    }
+
+    /** 今天往前第 n 个学习日的开始，0 是今天 */
+    private static Instant dayStart(int n) {
+        return DAY_START.minus(Duration.ofDays(n));
+    }
+
+    private SkillOverview.Pace pace() {
+        return service.overview(userId).checklist().pace();
+    }
+
+    private int notLearned() {
+        return service.overview(userId).checklist().core().progress().counts().get(SkillStatus.NEW);
+    }
+
+    @Test
+    void 还要多久_按最近28个学习日的新学算_复习和更早的不算() {
+        log(dayStart(27).minusMillis(1), true);
+        log(dayStart(27), true);
+        log(dayStart(10), true);
+        log(dayStart(10), false);
+        log(NOW, true);
+
+        SkillOverview.Pace pace = pace();
+
+        assertThat(pace.days()).isEqualTo(28);
+        assertThat(pace.learned()).isEqualTo(3);
+        assertThat(pace.daysLeft()).isEqualTo((int) Math.ceil(notLearned() * 28 / 3.0));
+    }
+
+    @Test
+    void 还要多久_开始学习不满28天的按实际天数_不满7天的不给() {
+        // 今天是第 6 天：第一次学习在分界时刻前一毫秒，算前一个学习日，就是第 7 天
+        log(dayStart(5), true);
+        assertThat(pace()).isNull();
+
+        log(dayStart(5).minusMillis(1), true);
+        assertThat(pace()).isEqualTo(new SkillOverview.Pace(7, 2, (int) Math.ceil(notLearned() * 7 / 2.0)));
+    }
+
+    @Test
+    void 还要多久_没学过和最近没有新学时不给() {
+        assertThat(pace()).isNull();
+
+        log(dayStart(40), true);
+        log(dayStart(3), false);
+        assertThat(pace()).isNull();
+    }
+
+    @Test
+    void 还要多久_向上取整_核心题都学过了不给() {
+        assertThat(SkillOverview.Pace.of(28, 10, 46)).isEqualTo(new SkillOverview.Pace(28, 10, 129));
+        assertThat(SkillOverview.Pace.of(28, 28, 3).daysLeft()).isEqualTo(3);
+        assertThat(SkillOverview.Pace.of(28, 60, 1).daysLeft()).isEqualTo(1);
+        assertThat(SkillOverview.Pace.of(28, 10, 0)).isNull();
     }
 
     @Test

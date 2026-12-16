@@ -138,6 +138,16 @@ class ReviewServiceTest {
     }
 
     @Test
+    void 第一次评分的时间只看自己的_没学过时为空() {
+        log(311, 2, true, NOW.minus(Duration.ofDays(9)));
+        assertThat(reviewService.firstReviewAt(1)).isEmpty();
+
+        log(312, 1, true, NOW);
+        log(313, 1, true, NOW.minus(Duration.ofDays(3)));
+        assertThat(reviewService.firstReviewAt(1)).contains(NOW.minus(Duration.ofDays(3)));
+    }
+
+    @Test
     void 知识库的复习进度只返回该用户有调度状态的知识点() {
         reviewedCard(401, 1, NOW.plus(Duration.ofDays(5)));
         reviewService.initCards(1, List.of(402L));

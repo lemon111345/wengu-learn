@@ -3,6 +3,7 @@ package com.wengu.knowledge.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wengu.common.exception.BusinessException;
 import com.wengu.common.result.ErrorCode;
+import com.wengu.common.time.StudyDay;
 import com.wengu.knowledge.dto.CoreProgress;
 import com.wengu.knowledge.dto.KnowledgePointType;
 import com.wengu.knowledge.dto.SkillDetail;
@@ -20,9 +21,14 @@ import com.wengu.skill.dto.Template;
 import com.wengu.skill.dto.Tier;
 import com.wengu.skill.dto.Topic;
 import com.wengu.skill.service.SkillService;
+import com.wengu.user.dto.SettingsView;
 import com.wengu.user.service.UserSettingsService;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -54,15 +60,17 @@ public class SkillProgressService {
     private final ReviewService reviewService;
     private final SkillService skillService;
     private final UserSettingsService settingsService;
+    private final Clock clock;
 
     public SkillProgressService(KnowledgePointMapper knowledgePointMapper, KpCodeMapper kpCodeMapper,
                                 ReviewService reviewService, SkillService skillService,
-                                UserSettingsService settingsService) {
+                                UserSettingsService settingsService, Clock clock) {
         this.knowledgePointMapper = knowledgePointMapper;
         this.kpCodeMapper = kpCodeMapper;
         this.reviewService = reviewService;
         this.skillService = skillService;
         this.settingsService = settingsService;
+        this.clock = clock;
     }
 
     /** 一个知识点，和它的技能（取值见 {@link SkillValue}）、状态 */
@@ -87,7 +95,7 @@ public class SkillProgressService {
                         .toList()))
                 .toList();
         return new SkillOverview(skillService.graph().name(), progress(rows), skillCount,
-                checklist(ignored, byTemplate), tiers,
+                checklist(userId, ignored, byTemplate), tiers,
                 new SkillOverview.SkillRow(SkillService.PROJECT, PROJECT_NAME, null,
                         progress(bySkill.getOrDefault(SkillService.PROJECT, List.of())), null),
                 new SkillOverview.SkillRow(SkillValue.OTHER, OTHER_NAME, null,
@@ -178,14 +186,35 @@ public class SkillProgressService {
                 .toList();
     }
 
-    private SkillOverview.Checklist checklist(Set<String> ignored, Map<String, Row> byTemplate) {
+    private SkillOverview.Checklist checklist(long userId, Set<String> ignored, Map<String, Row> byTemplate) {
         List<Skill> skills = checklistSkills(skillService.graph(), ignored);
         List<List<Template>> covered = skills.stream()
                 .map(skill -> skillService.coreTemplates(skill.slug()))
                 .filter(templates -> !templates.isEmpty())
                 .toList();
         CoreProgress core = core(covered.stream().flatMap(List::stream).toList(), byTemplate);
-        return core == null ? null : new SkillOverview.Checklist(core, skills.size(), covered.size());
+        return core == null ? null : new SkillOverview.Checklist(core, skills.size(), covered.size(),
+                pace(userId, core.progress().counts().get(SkillStatus.NEW)));
+    }
+
+    /**
+     * 必会清单还要多久（#147，决策 062 第 5 节）：最近 {@link SkillOverview.Pace#MAX_DAYS} 个学习日的速度，
+     * 开始学习不到这么久的从第一天算起。今天也算，学完一个马上有变化。
+     *
+     * @return 算不出来时为 null，页面不显示
+     */
+    private SkillOverview.Pace pace(long userId, int notLearned) {
+        Instant firstReview = reviewService.firstReviewAt(userId).orElse(null);
+        if (firstReview == null) {
+            return null;
+        }
+        SettingsView settings = settingsService.get(userId);
+        StudyDay today = StudyDay.of(Instant.now(clock), settings.zoneId(), settings.dayStartHour());
+        LocalDate firstDate = StudyDay.of(firstReview, settings.zoneId(), settings.dayStartHour()).date();
+        int days = (int) Math.min(SkillOverview.Pace.MAX_DAYS, ChronoUnit.DAYS.between(firstDate, today.date()) + 1);
+        Instant start = StudyDay.ofDate(today.date().minusDays(days - 1), settings.zoneId(), settings.dayStartHour())
+                .start();
+        return SkillOverview.Pace.of(days, reviewService.countFirstReviews(userId, start, today.end()), notLearned);
     }
 
     /** 加入过的官方题各对应哪道题。正常一道只对应一个，万一有几个取学习顺序最前的，其余的照样显示在自己的题里 */

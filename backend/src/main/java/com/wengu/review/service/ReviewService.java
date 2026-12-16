@@ -289,6 +289,16 @@ public class ReviewService {
                 .lt(ReviewLog::getReviewedAt, end)));
     }
 
+    /** 第一次评分的时间，也就是从哪天开始学的（#147）；还没学过时为空 */
+    public Optional<Instant> firstReviewAt(long userId) {
+        return Optional.ofNullable(reviewLogMapper.selectOne(new LambdaQueryWrapper<ReviewLog>()
+                        .select(ReviewLog::getReviewedAt)
+                        .eq(ReviewLog::getUserId, userId)
+                        .orderByAsc(ReviewLog::getReviewedAt)
+                        .last("LIMIT 1")))
+                .map(ReviewLog::getReviewedAt);
+    }
+
     /**
      * 在 [start, end) 之间到期的复习（#48 接下来 7 天要复习的）。和 {@link #dueKpIds} 一样排除新卡。
      * 按哪一天分组由调用方决定：学习日的划分属于每日计划，不属于调度。
