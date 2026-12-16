@@ -10,6 +10,7 @@ import com.wengu.knowledge.dto.CodeMaterial;
 import com.wengu.knowledge.dto.CodePrerequisite;
 import com.wengu.knowledge.dto.KnowledgePointSummary;
 import com.wengu.knowledge.dto.KnowledgePointType;
+import com.wengu.knowledge.dto.SkillPriority;
 import com.wengu.knowledge.dto.StudyMaterial;
 import com.wengu.knowledge.dto.UpdateKnowledgePointRequest;
 import com.wengu.knowledge.entity.ExtractionDraft;
@@ -33,6 +34,7 @@ import com.wengu.skill.service.SkillService;
 import com.wengu.source.dto.CodeFileContent;
 import com.wengu.source.dto.SourceQuestion;
 import com.wengu.source.service.SourceService;
+import com.wengu.user.service.UserSettingsService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -76,12 +78,14 @@ public class KnowledgePointService {
     private final JsonMapper jsonMapper;
     private final SkillService skillService;
     private final SkillClassificationService skillClassificationService;
+    private final UserSettingsService settingsService;
 
     public KnowledgePointService(KnowledgePointMapper knowledgePointMapper, KpSourceMapper kpSourceMapper,
                                  KpRevisionMapper revisionMapper, ExtractionDraftItemMapper draftItemMapper, ExtractionDraftMapper draftMapper,
                                  ReviewService reviewService, SourceService sourceService, Clock clock,
                                  KpCodeMapper kpCodeMapper, JsonMapper jsonMapper, SkillService skillService,
-                                 SkillClassificationService skillClassificationService) {
+                                 SkillClassificationService skillClassificationService,
+                                 UserSettingsService settingsService) {
         this.knowledgePointMapper = knowledgePointMapper;
         this.kpSourceMapper = kpSourceMapper;
         this.revisionMapper = revisionMapper;
@@ -94,6 +98,7 @@ public class KnowledgePointService {
         this.jsonMapper = jsonMapper;
         this.skillService = skillService;
         this.skillClassificationService = skillClassificationService;
+        this.settingsService = settingsService;
     }
 
     /**
@@ -247,6 +252,30 @@ public class KnowledgePointService {
                 .stream()
                 .map(kp -> new KnowledgePointSummary(kp.getId(), kp.getTitle(), kp.getType()))
                 .toList();
+    }
+
+    /**
+     * 每个知识点按主技能排在新学的哪一档（#147，决策 062）。只给出档位，怎么用它排由 plan 决定。
+     * <p>
+     * id 来自 {@link #activeInOrder}，这里不再排除删除的：两次查询之间刚好删掉的也要有结果，否则 plan 排序时会缺一个。
+     */
+    public Map<Long, SkillPriority> skillPriorities(long userId, Collection<Long> kpIds) {
+        if (kpIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> ignored = settingsService.ignoredSkills(userId);
+        return knowledgePointMapper.selectList(new LambdaQueryWrapper<KnowledgePoint>()
+                        .select(KnowledgePoint::getId, KnowledgePoint::getSkillSlug)
+                        .eq(KnowledgePoint::getUserId, userId)
+                        .in(KnowledgePoint::getId, kpIds))
+                .stream()
+                .collect(Collectors.toMap(KnowledgePoint::getId, kp -> skillPriority(kp.getSkillSlug(), ignored)));
+    }
+
+    private SkillPriority skillPriority(String skillSlug, Set<String> ignored) {
+        return skillService.find(skillSlug)
+                .map(skill -> ignored.contains(skill.slug()) ? SkillPriority.IGNORED : SkillPriority.of(skill.tier()))
+                .orElse(SkillPriority.OTHER);
     }
 
     /**

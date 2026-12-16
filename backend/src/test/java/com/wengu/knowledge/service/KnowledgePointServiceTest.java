@@ -7,6 +7,7 @@ import com.wengu.common.exception.BusinessException;
 import com.wengu.common.result.ErrorCode;
 import com.wengu.knowledge.dto.KnowledgePointSummary;
 import com.wengu.knowledge.dto.KnowledgePointType;
+import com.wengu.knowledge.dto.SkillPriority;
 import com.wengu.knowledge.dto.UpdateKnowledgePointRequest;
 import com.wengu.knowledge.entity.KnowledgePoint;
 import com.wengu.knowledge.entity.KnowledgePointStatus;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.Arrays;
@@ -35,6 +37,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
@@ -74,6 +77,9 @@ class KnowledgePointServiceTest {
 
     @Autowired
     private ReviewLogMapper reviewLogMapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     /** 按顺序建好的三个知识点：原理机制、原子概念、系统设计（只收录） */
     private long mechanism;
@@ -124,6 +130,28 @@ class KnowledgePointServiceTest {
 
         assertThat(service.activeInOrder(USER_ID, List.of(mechanism, concept)))
                 .extracting(KnowledgePointSummary::id).containsExactly(mechanism);
+    }
+
+    @Test
+    void 技能的档位_图谱里已经没有的算其他_别人的不返回() {
+        jdbc.update("INSERT IGNORE INTO user_settings (user_id, daily_new_limit, timezone, day_start_hour)"
+                + " VALUES (1, 3, 'Asia/Shanghai', 4)");
+        jdbc.update("UPDATE user_settings SET ignored_skills = NULL WHERE user_id = 1");
+        long others = service.create(USER_ID + 1, SOURCE_ID, List.of(new KnowledgePointService.NewKnowledgePoint(
+                KnowledgePointType.CONCEPT, "别人的", "要点", null))).getFirst();
+        knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
+                .eq(KnowledgePoint::getId, mechanism)
+                .set(KnowledgePoint::getSkillSlug, "collections")
+                .set(KnowledgePoint::getSkillSource, SkillSource.AI));
+        knowledgePointMapper.update(new LambdaUpdateWrapper<KnowledgePoint>()
+                .eq(KnowledgePoint::getId, concept)
+                .set(KnowledgePoint::getSkillSlug, "removed-skill")
+                .set(KnowledgePoint::getSkillSource, SkillSource.AI));
+
+        assertThat(service.skillPriorities(USER_ID, List.of(mechanism, concept, systemDesign, others)))
+                .containsOnly(entry(mechanism, SkillPriority.REQUIRED), entry(concept, SkillPriority.OTHER),
+                        entry(systemDesign, SkillPriority.OTHER));
+        assertThat(service.skillPriorities(USER_ID, List.of())).isEmpty();
     }
 
     @Test

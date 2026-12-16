@@ -7,6 +7,7 @@ import com.wengu.common.exception.BusinessException;
 import com.wengu.common.result.ErrorCode;
 import com.wengu.common.time.StudyDay;
 import com.wengu.knowledge.dto.KnowledgePointSummary;
+import com.wengu.knowledge.dto.SkillPriority;
 import com.wengu.knowledge.service.KnowledgePointService;
 import com.wengu.plan.dto.CompletedItem;
 import com.wengu.plan.dto.PickRequest;
@@ -35,6 +36,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,7 +51,8 @@ import java.util.stream.Stream;
  * （技术方案“每日计划的计算逻辑”，决策 016）。计划变空时写一条“当天完成”的记录（决策 020），那是事实，不是计划的快照。
  * 用户自己加入今天的题存在 plan_pick（决策 052），那是算不出来的用户意图，计划仍然实时计算。
  * <p>
- * 每个模块只读自己的表：review 给出候选 kp_id，knowledge 过滤掉暂停的并排序，user 提供设置（决策 002）。
+ * 每个模块只读自己的表：review 给出候选 kp_id，knowledge 过滤掉暂停的、按学习顺序排好并给出技能的档位，
+ * user 提供设置（决策 002、062）。
  */
 @Service
 public class PlanService {
@@ -97,9 +100,8 @@ public class PlanService {
         List<ReviewRecord> todayRecords = reviewService.reviewsBetween(userId, day.start(), day.end());
         int remaining = Math.max(0, settings.dailyNewLimit() - usedToday(reviews, todayRecords, firstParts));
 
-        Set<Long> taken = ids(firstParts);
         List<PlanItem> newItems = Stream.concat(firstParts.stream(),
-                        allNew.stream().filter(kp -> !taken.contains(kp.id())).limit(remaining))
+                        dispatched(userId, allNew, ids(firstParts), remaining).stream())
                 .map(PlanService::item)
                 .toList();
 
@@ -188,6 +190,23 @@ public class PlanService {
                 .filter(id -> byId.containsKey(id) && !started.contains(id))
                 .forEach(id -> result.add(byId.get(id)));
         return result;
+    }
+
+    /**
+     * 新学列表的第三部分，计划派发的（#147，决策 062）：其余待学的按主技能的档位排，取前 limit 个。
+     * 稳定排序，同一档内保持学习顺序，所以打乱顺序（#77）、缺口和官方题排在最前（决策 053、061）在档内照样有效。
+     */
+    private List<KnowledgePointSummary> dispatched(long userId, List<KnowledgePointSummary> allNew,
+                                                   Set<Long> taken, int limit) {
+        if (limit == 0) {
+            return List.of();
+        }
+        List<KnowledgePointSummary> candidates = allNew.stream().filter(kp -> !taken.contains(kp.id())).toList();
+        Map<Long, SkillPriority> priorities = knowledgePointService.skillPriorities(userId, ids(candidates));
+        return candidates.stream()
+                .sorted(Comparator.comparing(kp -> priorities.get(kp.id())))
+                .limit(limit)
+                .toList();
     }
 
     /**
