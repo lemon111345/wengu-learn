@@ -29,10 +29,10 @@ public class SkillService {
 
     /**
      * 官方题能用的知识点类型，写的是 knowledge 里 KnowledgePointType 的名称：skill 不依赖 knowledge，所以抄一份，
-     * knowledge 的测试核对两边对得上。系统设计、个人经历不参与调度（决策 051），不做成官方题
+     * knowledge 的测试核对两边对得上。个人经历每个人都不一样，不做成官方题
      */
     public static final Set<String> TEMPLATE_TYPES =
-            Set.of("CONCEPT", "COMPARISON", "MECHANISM", "ENUMERATION", "TROUBLESHOOTING");
+            Set.of("CONCEPT", "COMPARISON", "MECHANISM", "ENUMERATION", "TROUBLESHOOTING", "SYSTEM_DESIGN");
 
     static final String CONTENT_LOCATION = "classpath:content/";
 

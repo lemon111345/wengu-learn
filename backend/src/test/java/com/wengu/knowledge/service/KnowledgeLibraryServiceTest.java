@@ -113,11 +113,11 @@ class KnowledgeLibraryServiceTest {
 
     /*
      * 按学习顺序建好的知识点（括号中是掌握程度和下次复习）：
-     * systemDesign（只收录）、solid（稳定性 30，3 天后）、fair（稳定性 3，明天凌晨 3:59，仍是明天这个学习日）、
+     * recordOnly（只收录）、solid（稳定性 30，3 天后）、fair（稳定性 3，明天凌晨 3:59，仍是明天这个学习日）、
      * newOne（待学）、familiar（稳定性 10，20 天后）、shaky（稳定性 1，两天前就到期了）、
      * suspended（暂停，稳定性 50）、newTwo（待学）；另有一个删除的、一个其他用户的。
      */
-    private long systemDesign;
+    private long recordOnly;
     private long solid;
     private long fair;
     private long newOne;
@@ -141,7 +141,7 @@ class KnowledgeLibraryServiceTest {
         sourceMapper.delete(null);
 
         List<Long> ids = knowledgePointService.create(USER_ID, null, List.of(
-                point(KnowledgePointType.SYSTEM_DESIGN, "如何设计秒杀？"),
+                point(KnowledgePointType.EXPERIENCE, "你在项目中是怎么使用缓存的？"),
                 point(KnowledgePointType.CONCEPT, "什么是 volatile？"),
                 point(KnowledgePointType.MECHANISM, "HashMap 是怎么扩容的？"),
                 point(KnowledgePointType.CONCEPT, "什么是 CAS？"),
@@ -150,7 +150,7 @@ class KnowledgeLibraryServiceTest {
                 point(KnowledgePointType.CONCEPT, "什么是 ThreadLocal？"),
                 point(KnowledgePointType.ENUMERATION, "线程池有哪些拒绝策略？"),
                 point(KnowledgePointType.CONCEPT, "删除的知识点")));
-        systemDesign = ids.get(0);
+        recordOnly = ids.get(0);
         solid = ids.get(1);
         fair = ids.get(2);
         newOne = ids.get(3);
@@ -200,7 +200,7 @@ class KnowledgeLibraryServiceTest {
 
         assertThat(view.total()).isEqualTo(8);
         assertThat(view.items()).extracting(LibraryItem::id)
-                .containsExactly(systemDesign, solid, fair, newOne, familiar, shaky, suspended, newTwo);
+                .containsExactly(recordOnly, solid, fair, newOne, familiar, shaky, suspended, newTwo);
         assertThat(view.items()).extracting(LibraryItem::mastery).containsExactly(
                 Mastery.RECORD_ONLY, Mastery.SOLID, Mastery.FAIR, Mastery.NEW,
                 Mastery.FAMILIAR, Mastery.SHAKY, Mastery.SUSPENDED, Mastery.NEW);
@@ -220,7 +220,7 @@ class KnowledgeLibraryServiceTest {
         // 已经过期的：日期照实给出，天数为负，它在今天的计划里
         assertThat(items.get(shaky).nextReview()).isEqualTo(new NextReview(LocalDate.of(2026, 10, 27), -2));
         // 待学、暂停（虽然有到期时间）、只收录都没有下次复习
-        for (long id : List.of(newOne, newTwo, suspended, systemDesign)) {
+        for (long id : List.of(newOne, newTwo, suspended, recordOnly)) {
             assertThat(items.get(id).nextReview()).as("知识点 %d", id).isNull();
         }
     }
@@ -271,7 +271,7 @@ class KnowledgeLibraryServiceTest {
         assertThat(bySkill("other").items()).extracting(LibraryItem::id).containsExactly(newOne, familiar);
         assertThat(bySkill("project").items()).extracting(LibraryItem::id).containsExactly(shaky);
         assertThat(bySkill("unclassified").items()).extracting(LibraryItem::id)
-                .containsExactly(systemDesign, suspended, newTwo);
+                .containsExactly(recordOnly, suspended, newTwo);
         assertThat(bySkill(null).items()).extracting(LibraryItem::skill).containsExactly(
                 "unclassified", "concurrency", "collections", "other", "other", "project", "unclassified", "unclassified");
     }
@@ -328,23 +328,23 @@ class KnowledgeLibraryServiceTest {
 
         assertThat(newOnes.items()).extracting(LibraryItem::id).containsExactly(newOne, newTwo);
         assertThat(newOnes.counts().get(Mastery.FAIR)).isEqualTo(1);
-        assertThat(list(Mastery.RECORD_ONLY, null).items()).extracting(LibraryItem::id).containsExactly(systemDesign);
+        assertThat(list(Mastery.RECORD_ONLY, null).items()).extracting(LibraryItem::id).containsExactly(recordOnly);
     }
 
     @Test
     void 按掌握程度排序_待学暂停只收录总在最后() {
         assertThat(ids(LibrarySort.MASTERY, SortDirection.ASC))
-                .containsExactly(shaky, fair, familiar, solid, newOne, newTwo, suspended, systemDesign);
+                .containsExactly(shaky, fair, familiar, solid, newOne, newTwo, suspended, recordOnly);
         assertThat(ids(LibrarySort.MASTERY, SortDirection.DESC))
-                .containsExactly(solid, familiar, fair, shaky, newOne, newTwo, suspended, systemDesign);
+                .containsExactly(solid, familiar, fair, shaky, newOne, newTwo, suspended, recordOnly);
     }
 
     @Test
     void 按下次复习排序_待学暂停只收录总在最后() {
         assertThat(ids(LibrarySort.NEXT_REVIEW, SortDirection.ASC))
-                .containsExactly(shaky, fair, solid, familiar, newOne, newTwo, suspended, systemDesign);
+                .containsExactly(shaky, fair, solid, familiar, newOne, newTwo, suspended, recordOnly);
         assertThat(ids(LibrarySort.NEXT_REVIEW, SortDirection.DESC))
-                .containsExactly(familiar, solid, fair, shaky, newOne, newTwo, suspended, systemDesign);
+                .containsExactly(familiar, solid, fair, shaky, newOne, newTwo, suspended, recordOnly);
     }
 
     @Test
@@ -360,14 +360,14 @@ class KnowledgeLibraryServiceTest {
 
         // 同一组里保持学习顺序
         assertThat(ids(LibrarySort.MASTERY, SortDirection.ASC))
-                .containsExactly(shaky, fair, solid, newOne, familiar, newTwo, suspended, systemDesign);
+                .containsExactly(shaky, fair, solid, newOne, familiar, newTwo, suspended, recordOnly);
         assertThat(libraryService.detail(USER_ID, familiar).status()).isEqualTo(KnowledgePointStatus.KNOWN);
     }
 
     @Test
     void 学习顺序不分方向() {
         assertThat(ids(LibrarySort.ORDER, SortDirection.DESC))
-                .containsExactly(systemDesign, solid, fair, newOne, familiar, shaky, suspended, newTwo);
+                .containsExactly(recordOnly, solid, fair, newOne, familiar, shaky, suspended, newTwo);
     }
 
     @Test
@@ -563,7 +563,7 @@ class KnowledgeLibraryServiceTest {
 
         List<Long> shuffledIds = List.of(newOne, newTwo, a1, a2, a3, b, c1, c2);
         List<Integer> slots = shuffledIds.stream().map(this::sortOrder).sorted().toList();
-        List<Long> untouched = List.of(systemDesign, solid, fair, familiar, shaky, suspended, pausedNew);
+        List<Long> untouched = List.of(recordOnly, solid, fair, familiar, shaky, suspended, pausedNew);
         Map<Long, Integer> untouchedOrders = untouched.stream().collect(Collectors.toMap(id -> id, this::sortOrder));
         List<CardState> cardsBefore = cardStateMapper.selectList(null);
 

@@ -47,17 +47,7 @@ public class DesignFlowRehearsal {
 
     private static final Path DATA = Path.of("..", "data-private");
 
-    /** 目标 4 次：大致思路、取舍、出问题时、完整作答；留一次余量，和普通题“目标 3 次、上限 4 次”的做法一样 */
-    private static final int MAX_ANSWERS = 5;
-
-    /**
-     * 复习目标 2～3 次，上限就是 3 次：第 2 次回答后程序会提示老师要求完整作答。上限和第一次学习一样是 5 次时，
-     * 这句提示正常触发不到，老师自己要求完整作答，36 段复习漏了 3 段标记
-     */
-    private static final int MAX_REVIEW_ANSWERS = 3;
-
-    private static final String CHAT_PROMPT = "prompts/design-learning-chat-v1.md";
-    private static final String RATING_PROMPT = "prompts/design-rating-suggestion-v1.md";
+    private static final StudyStyle STYLE = StudyStyle.DESIGN;
 
     private static final int RUNS = 3;
     private static final int THREADS = 6;
@@ -141,22 +131,22 @@ public class DesignFlowRehearsal {
     /** 一道题：v5 学一遍、design-v1 学一遍，再按 design-v1 这次的评分建议复习一遍 */
     private FlowResult flows(Kp kp) {
         StudyMaterial material = kp.material();
-        String design = LearningChatPrompt.load(CHAT_PROMPT);
+        String design = STYLE.system();
         String kickoff = LearningChatPrompt.kickoff(material);
 
         InterviewFlowRehearsal.Flow normal = rehearsal.flow("v5 第一次学习", LearningChatPrompt.system(), kickoff,
                 LearningChatPrompt.MAX_ANSWERS);
-        InterviewFlowRehearsal.Flow first = rehearsal.flow("design-v1 第一次学习", design, kickoff, MAX_ANSWERS);
-        RatingSuggestionResult firstRating = rate(RATING_PROMPT, material, false, first.transcript());
+        InterviewFlowRehearsal.Flow first = rehearsal.flow("design-v1 第一次学习", design, kickoff, STYLE.maxAnswers(false));
+        RatingSuggestionResult firstRating = rate(STYLE, material, false, first.transcript());
 
         LearningChatPrompt.Review review = new LearningChatPrompt.Review(1, LAST_RATING,
                 LearningChatPrompt.askedQuestions(teacherQuestions(first.transcript())), orEmpty(firstRating.weakPoints()));
         InterviewFlowRehearsal.Flow second = rehearsal.flow("design-v1 复习", design,
-                LearningChatPrompt.kickoff(material, review), MAX_REVIEW_ANSWERS);
+                LearningChatPrompt.kickoff(material, review), STYLE.maxAnswers(true));
         return new FlowResult(kp, List.of(normal, first, second), List.of(
-                rate(null, material, false, normal.transcript()),
+                rate(StudyStyle.NORMAL, material, false, normal.transcript()),
                 firstRating,
-                rate(RATING_PROMPT, material, true, second.transcript())));
+                rate(STYLE, material, true, second.transcript())));
     }
 
     /** 老师的回复，按先后 */
@@ -231,7 +221,7 @@ public class DesignFlowRehearsal {
     /** 老师开场 → 学生选“这个我会” → 老师要求完整作答 → 写好的作答 → 老师收尾，再用两种评分 prompt 评 */
     private RatingResult ratings(Kp kp, Answer answer) {
         StudyMaterial material = kp.material();
-        String design = LearningChatPrompt.load(CHAT_PROMPT);
+        String design = STYLE.system();
         List<ChatTurn> history = new ArrayList<>(List.of(ChatTurn.user(LearningChatPrompt.kickoff(material))));
         StringBuilder text = new StringBuilder();
         teacher(design, history, text);
@@ -245,8 +235,8 @@ public class DesignFlowRehearsal {
         List<RatingSuggestionResult> normal = new ArrayList<>();
         List<RatingSuggestionResult> designed = new ArrayList<>();
         for (int i = 0; i < RUNS; i++) {
-            normal.add(rate(null, material, false, text.toString()));
-            designed.add(rate(RATING_PROMPT, material, false, text.toString()));
+            normal.add(rate(StudyStyle.NORMAL, material, false, text.toString()));
+            designed.add(rate(STYLE, material, false, text.toString()));
         }
         System.out.println(kp.title() + " " + answer.kind() + " v5 " + ratingsOf(normal) + " / design " + ratingsOf(designed));
         return new RatingResult(kp, answer, text.toString(), normal, designed);
@@ -261,12 +251,11 @@ public class DesignFlowRehearsal {
     /**
      * 评分建议。输入格式和线上的 RatingPrompt.input 一致，标记也和线上一样去掉。
      *
-     * @param promptPath 评分 prompt；为 null 时用线上普通题的
+     * @param style 用哪种学法的评分 prompt，对比时设计题也用普通题的评一遍
      */
-    private RatingSuggestionResult rate(String promptPath, StudyMaterial material, boolean review, String transcript) {
-        String system = promptPath == null ? RatingPrompt.system() : LearningChatPrompt.load(promptPath);
+    private RatingSuggestionResult rate(StudyStyle style, StudyMaterial material, boolean review, String transcript) {
         String dialogue = transcript.replace(Marker.RESTATE.text(), "").replace(Marker.END.text(), "").strip();
-        return llm.call(system, RatingPrompt.input(material, review, List.of()) + dialogue,
+        return llm.call(style.ratingSystem(), RatingPrompt.input(material, review, List.of()) + dialogue,
                 RatingSuggestionResult.class, RatingPrompt.TEMPERATURE).content();
     }
 

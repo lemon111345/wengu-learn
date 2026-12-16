@@ -139,7 +139,7 @@ public class KnowledgePointService {
      * <ul>
      *   <li>sort_order 接在用户已有知识点的最大值之后，连续编号，新知识就按这个顺序派发（决策 009）</li>
      *   <li>每个知识点关联到 sourceId（为 null 时不关联，例如以后由学习会话产生的知识点）</li>
-     *   <li>参与调度的调用 review 初始化 card_state：SYSTEM_DESIGN 和不带源码的 EXPERIENCE 不初始化（决策 007、051）</li>
+     *   <li>参与调度的调用 review 初始化 card_state：不带源码的 EXPERIENCE 不初始化（决策 051）</li>
      * </ul>
      * 在调用方的事务中执行，任何一步失败都整体回滚。
      *

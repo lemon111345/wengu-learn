@@ -56,8 +56,6 @@ public class RatingSuggestionService {
     private final LlmService llmService;
     private final JsonMapper jsonMapper;
     private final Clock clock;
-    private final String systemPrompt = RatingPrompt.system();
-    private final String codeSystemPrompt = CodeChatPrompt.ratingSystem();
 
     public RatingSuggestionService(StudySessionService sessions, RatingSuggestionMapper suggestionMapper,
                                    KnowledgePointService knowledgePointService, ExtractionDraftService draftService,
@@ -91,15 +89,12 @@ public class RatingSuggestionService {
         }
 
         StudyMaterial material = knowledgePointService.studyMaterial(userId, session.getKpId());
-        // 源码知识点（#90）用源码的评分 prompt：核心要点和细节分开、带上源码（决策 048）。
-        // 两种 prompt 的 EASY 都分第一次学习和复习（#148）。这次之前有过学习会话就是复习：
+        StudyStyle style = StudyStyle.of(material);
+        // 各种学法的 EASY 都分第一次学习和复习（#148）。这次之前有过学习会话就是复习：
         // 同一个知识点上一次学完评了分，start 才会新建会话
-        boolean code = material.code() != null;
         boolean review = !sessions.earlierStudySessions(session, 1).isEmpty();
-        String input = code
-                ? CodeChatPrompt.ratingInput(material, review, sessions.messages(sessionId))
-                : RatingPrompt.input(material, review, sessions.messages(sessionId));
-        LlmResult<RatingSuggestionResult> result = callModel(sessionId, code ? codeSystemPrompt : systemPrompt, input);
+        String input = style.ratingInput(material, review, sessions.messages(sessionId));
+        LlmResult<RatingSuggestionResult> result = callModel(sessionId, style.ratingSystem(), input);
         RatingSuggestionResult content = result.content();
 
         RatingSuggestion suggestion = new RatingSuggestion();
@@ -110,7 +105,7 @@ public class RatingSuggestionService {
         suggestion.setWeakPoints(jsonMapper.writeValueAsString(orEmpty(content.weakPoints())));
         suggestion.setOutOfScopeGaps(jsonMapper.writeValueAsString(orEmpty(content.outOfScopeGaps())));
         suggestion.setModel(result.model());
-        suggestion.setPromptVersion(code ? CodeChatPrompt.RATING_VERSION : RatingPrompt.VERSION);
+        suggestion.setPromptVersion(style.ratingVersion());
         suggestion.setPromptTokens(result.promptTokens());
         suggestion.setCompletionTokens(result.completionTokens());
         suggestion.setCreatedAt(Instant.now(clock));

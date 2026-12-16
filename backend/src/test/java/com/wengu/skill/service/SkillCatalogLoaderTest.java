@@ -331,7 +331,7 @@ class SkillCatalogLoaderTest {
                 - slug: mysql.wrong-skill
                   version: 0
                   topic: mysql.a
-                  type: SYSTEM_DESIGN
+                  type: EXPERIENCE
                   title: " "
                   summary: 要点
                   sources:
