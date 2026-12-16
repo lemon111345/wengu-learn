@@ -20,3 +20,347 @@ topics:
   - slug: collections.concurrent
     name: 并发容器
     description: ConcurrentHashMap 的原理和演变、CopyOnWriteArrayList、BlockingQueue
+templates:
+  # ---- 总览 ----
+  - slug: collections.common-classes
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: collections.overview
+    type: ENUMERATION
+    title: Java 集合有哪些主要的接口和实现？该怎么选？
+    summary: |
+      - 分两大体系：Collection 存一个个元素，下面有 List、Set、Queue；Map 存键值对，不继承 Collection
+      - List 有序、可重复、能按下标访问：一般用 ArrayList，LinkedList 很少有更合适的场景
+      - Set 不重复：HashSet 不保证顺序，LinkedHashSet 保持插入顺序，TreeSet 按大小排序（红黑树，增删查 O(log n)）
+      - Map：最常用 HashMap，LinkedHashMap 保持插入或访问顺序，TreeMap 按 key 排序、能按范围查
+      - 队列和栈都用 ArrayDeque，按优先级出队用 PriorityQueue
+      - 多线程用 java.util.concurrent 里的 ConcurrentHashMap、CopyOnWriteArrayList、各种 BlockingQueue；Vector、Hashtable、Stack 是 JDK 1.0 的遗留类，不再推荐
+    sources:
+      - name: Java SE 21 文档 · Collections Framework Overview
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/doc-files/coll-overview.html
+      - name: The Java Tutorials · Collections · Implementations
+        url: https://docs.oracle.com/javase/tutorial/collections/implementations/index.html
+  - slug: collections.fail-fast
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: collections.overview
+    type: MECHANISM
+    title: 什么是 fail-fast？遍历集合时删除元素要注意什么？
+    summary: |
+      - ArrayList、HashMap 等的迭代器是 fail-fast 的：集合用 modCount 记录结构修改的次数，迭代器创建时记下它，每次 next 时对比，不一致就抛 ConcurrentModificationException
+      - 单线程也会触发：for-each 遍历时调用集合自己的 remove 或 add，下一次 next 就抛异常
+      - 遍历时删除要用迭代器自己的 remove（它会同步记下的次数），或者用 JDK 8 起的 removeIf
+      - 这种检测只是尽力而为，不保证一定抛出（比如删的是倒数第二个元素时，循环直接结束、不报错），只能用来发现 bug，不能靠它保证并发正确
+      - java.util.concurrent 里集合的迭代器是“弱一致”的：不抛这个异常，可以边遍历边修改，但不保证看到遍历开始后的修改；常说的 fail-safe 指的就是它们，CopyOnWriteArrayList 遍历的是一份快照
+    sources:
+      - name: Java SE 21 API · ArrayList（fail-fast 一段）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html
+      - name: Java SE 21 API · java.util.concurrent（Weakly consistent 一段）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html
+
+  # ---- List ----
+  - slug: collections.arraylist-vs-linkedlist
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: collections.list
+    type: COMPARISON
+    title: ArrayList 和 LinkedList 有什么区别？
+    summary: |
+      - 结构：ArrayList 底层是一段连续的 Object 数组；LinkedList 是双向链表，每个节点存前后两个引用
+      - 按下标访问：ArrayList 直接算出位置，O(1)，实现了 RandomAccess 接口；LinkedList 要从头或尾一个个找过去，O(n)
+      - 插入删除：ArrayList 在尾部追加均摊 O(1)，在中间插入删除要移动后面的元素，O(n)；LinkedList 改指针是 O(1)，但先要 O(n) 找到位置，只在头尾操作或用迭代器边走边改时占优
+      - 内存和缓存：LinkedList 每个元素多一个节点对象和两个引用，内存不连续，CPU 缓存命中率低；实际大多数场景 ArrayList 都更快
+      - LinkedList 还实现了 Deque，可以当队列和栈用，但这时 ArrayDeque 通常更快；两者都不是线程安全的
+    sources:
+      - name: Java SE 21 API · ArrayList
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html
+      - name: Java SE 21 API · LinkedList
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedList.html
+  - slug: collections.arraylist-grow
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: collections.list
+    type: MECHANISM
+    title: ArrayList 是怎么扩容的？
+    summary: |
+      - 无参构造时底层先指向一个共享的空数组，第一次 add 时才分配长度 10 的数组
+      - 放不下时扩容，新容量一般是旧容量的 1.5 倍（oldCapacity + (oldCapacity >> 1)）；addAll 一次加很多、1.5 倍也不够时，直接扩到需要的大小
+      - 扩容是新建一个更大的数组，用 Arrays.copyOf 把旧元素复制过去，这一次是 O(n)，分摊到每次 add 仍是 O(1)
+      - 能预估元素数量时，用 new ArrayList<>(n) 或 ensureCapacity 一次分配好，避免多次复制
+      - 删除元素不会缩容，数组只增不减，需要时调用 trimToSize 释放多余的空间
+    sources:
+      - name: OpenJDK 源码 · ArrayList.java（JDK 21）
+        url: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/java.base/share/classes/java/util/ArrayList.java
+      - name: Java SE 21 API · ArrayList
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html
+
+  # ---- HashMap ----
+  - slug: collections.hashmap-put
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: collections.hashmap
+    type: MECHANISM
+    title: HashMap 的底层结构是什么？put 一个元素的流程是怎样的？
+    summary: |
+      - 底层是一个 Node 数组，每个位置叫一个桶；hash 冲突的元素在桶里连成链表，JDK 8 起链表太长会转成红黑树
+      - 数组在第一次 put 时才创建，默认长度 16；允许一个 null key，固定放在 0 号桶
+      - 定位桶：把 key 的 hashCode 高 16 位异或到低 16 位得到 hash，再用 (n - 1) & hash 算出下标
+      - 桶是空的就直接放入；不空就逐个比较，hash 相等并且 key 是同一个对象或 equals 相等，就用新 value 覆盖并返回旧值
+      - 没有相同的 key：是链表就接到尾部，长度超过 8 时转红黑树；已经是红黑树就按树的方式插入
+      - 新增元素后，元素个数超过阈值（容量 × 负载因子）就扩容；get 按同样的方式定位和比较，找不到返回 null
+    sources:
+      - name: OpenJDK 源码 · HashMap.java（JDK 21）
+        url: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/java.base/share/classes/java/util/HashMap.java
+      - name: Java SE 21 API · HashMap
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html
+  - slug: collections.hashmap-resize
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: collections.hashmap
+    type: MECHANISM
+    title: HashMap 什么时候扩容？负载因子为什么是 0.75？
+    summary: |
+      - 元素个数超过阈值（容量 × 负载因子）时扩容：默认 16 × 0.75 = 12，放入第 13 个元素时第一次扩容
+      - 另一个时机：某个桶的链表要转红黑树，但数组长度还不到 64，就先扩容
+      - 扩容时容量翻倍，新建数组再把元素迁过去；JDK 8 不重新算下标，看 hash 和旧容量相与的那一位，是 0 留在原位置，是 1 移到“原位置 + 旧容量”，链表顺序不变
+      - 0.75 是时间和空间的折中（Javadoc 的说法）：调大，数组更满、冲突更多，查找变慢；调小，扩容更频繁，浪费的空间更多
+      - 能预估数量时提前指定容量，避免反复扩容：容量至少要是“预计数量 / 0.75”，JDK 19 起可以直接用 HashMap.newHashMap(预计数量)
+    sources:
+      - name: Java SE 21 API · HashMap（容量和负载因子一段）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html
+      - name: OpenJDK 源码 · HashMap.java（JDK 21）resize、treeifyBin
+        url: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/java.base/share/classes/java/util/HashMap.java
+  - slug: collections.hashmap-jdk8
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: collections.hashmap
+    type: COMPARISON
+    title: JDK 1.8 的 HashMap 和 1.7 相比改了什么？
+    summary: |
+      - 结构：1.7 是数组加链表；1.8 链表过长时转成红黑树，冲突严重时查找从 O(n) 降到 O(log n)
+      - 插入位置：1.7 新节点插在链表头部，扩容迁移时链表顺序会倒过来，多线程同时扩容可能形成环形链表，之后 get 死循环；1.8 接到尾部，迁移保持原顺序，不会成环（但仍然线程不安全）
+      - hash 计算：1.7 对 hashCode 做四次移位和异或，1.8 只把高 16 位异或到低 16 位一次，冲突多的情况交给红黑树兜底
+      - 扩容迁移：1.7 对每个元素重新计算下标；1.8 按新增的那一位把一条链表拆成两条，分别放到原位置和“原位置 + 旧容量”
+      - 扩容时机：1.7 在插入前判断，而且只在目标桶不为空时才扩容；1.8 先插入，再看元素个数有没有超过阈值
+    sources:
+      - name: OpenJDK 源码 · HashMap.java（JDK 7u）hash、transfer、addEntry
+        url: https://github.com/openjdk/jdk7u/blob/master/jdk/src/share/classes/java/util/HashMap.java
+      - name: OpenJDK 源码 · HashMap.java（JDK 21）
+        url: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/java.base/share/classes/java/util/HashMap.java
+  - slug: collections.hashmap-thread-safety
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: collections.hashmap
+    type: MECHANISM
+    title: HashMap 为什么线程不安全？多线程下会出什么问题？
+    summary: |
+      - 共享的数组和 size 都没有任何同步，put、扩容都是“先检查、再修改”的多个步骤，线程之间会互相覆盖
+      - 丢数据：两个线程同时往同一个空桶放元素，都看到桶是空的，后写的覆盖先写的；同时接到同一条链表的尾部，也会丢掉一个
+      - 计数不准：++size 不是原子操作，并发时会少算，可能该扩容时没有扩容
+      - 扩容期间出错：一个线程正在迁移时，别的线程可能读不到已有的元素，写进去的元素也可能丢失
+      - 1.7 用头插法，并发扩容可能形成环形链表，之后 get 死循环、CPU 打满；1.8 改成尾插不会成环，但上面几个问题依然存在
+      - 多线程下用 ConcurrentHashMap；Collections.synchronizedMap 和 Hashtable 也安全，但整张表一把锁，并发度低
+    sources:
+      - name: Java SE 21 API · HashMap（Note that this implementation is not synchronized 一段）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html
+      - name: 《Java 并发编程实战》（Brian Goetz 等）· 第 5 章 基础构建模块
+  - slug: collections.hashmap-hash
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: collections.hashmap
+    type: MECHANISM
+    title: HashMap 的 hash 是怎么算的？容量为什么是 2 的幂？
+    summary: |
+      - hash = h ^ (h >>> 16)，h 是 key 的 hashCode：把高 16 位的信息混进低 16 位；null 的 hash 是 0
+      - 下标用 (n - 1) & hash：n 是 2 的幂时，n - 1 的低位全是 1，与运算的结果等于对 n 取模，但比取模快
+      - 与运算只用到 hash 的低几位，数组小时高位完全不起作用；不做这一步的话，低位相同、只有高位不同的 key 会挤进同一个桶
+      - 构造时传入的容量会被调整为不小于它的最小的 2 的幂（tableSizeFor），比如传 10 实际是 16
+      - 扩容翻倍后，新下标只取决于 hash 多参与计算的那一位，元素要么留在原位置，要么移到“原位置 + 旧容量”，不用重新取模
+    sources:
+      - name: OpenJDK 源码 · HashMap.java（JDK 21）hash、tableSizeFor、resize
+        url: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/java.base/share/classes/java/util/HashMap.java
+  - slug: collections.hashmap-treeify
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: collections.hashmap
+    type: MECHANISM
+    title: 链表什么时候转成红黑树？阈值为什么是 8？
+    summary: |
+      - 为什么要转：hashCode 写得差或被人恶意构造时，大量 key 挤进同一个桶，链表查找退化成 O(n)；红黑树把最坏情况降到 O(log n)
+      - 什么时候转：往链表尾部追加后，长度超过 8（TREEIFY_THRESHOLD）就转红黑树
+      - 但数组长度小于 64（MIN_TREEIFY_CAPACITY）时不转，改为扩容：数组小时冲突多是因为太挤，扩容就能分散开
+      - 为什么是 8：树节点的大小约是普通节点的两倍，只在必要时才用；源码注释算过，hashCode 分布均匀、负载因子 0.75 时，一个桶里有 8 个元素的概率约为一亿分之六，正常使用几乎不会转
+      - 什么时候转回链表：扩容拆分后一个树桶剩下不超过 6 个（UNTREEIFY_THRESHOLD），或者删除后树太小，就转回链表；两个阈值错开，避免在边界上来回转换
+      - 用红黑树而不是普通的二叉搜索树：后者在 key 按顺序插入时会退化成链表；红黑树近似平衡，插入删除需要的旋转比 AVL 树少
+    sources:
+      - name: OpenJDK 源码 · HashMap.java（JDK 21）开头的实现说明、treeifyBin、split
+        url: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/java.base/share/classes/java/util/HashMap.java
+      - name: 《算法导论》第 3 版 · 第 13 章 红黑树
+
+  # ---- 其他 Map 与 Set ----
+  - slug: collections.hashset
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: collections.other-maps
+    type: MECHANISM
+    title: HashSet 是怎么保证元素不重复的？
+    summary: |
+      - HashSet 内部就是一个 HashMap：元素作为 key，value 统一放一个共享的占位对象
+      - add 就是 map.put：put 返回 null 说明之前没有这个 key，add 返回 true；已经有了就只是覆盖占位的 value，add 返回 false
+      - 判断重复靠 hashCode 和 equals：先用 hashCode 找到桶，再用 equals 逐个比较
+      - 所以重写 equals 必须同时重写 hashCode：否则两个 equals 相等的对象 hashCode 不同，会落进不同的桶，Set 里出现“重复”的元素
+      - 元素放进去后不要再修改参与 hashCode 计算的字段，否则按新的 hash 找不到它，contains、remove 都会失败
+      - LinkedHashSet 基于 LinkedHashMap，保持插入顺序；TreeSet 基于 TreeMap，用 compareTo 或 Comparator 判断重复，不看 equals
+    sources:
+      - name: Java SE 21 API · HashSet
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashSet.html
+      - name: Java SE 21 API · Object.hashCode（hashCode 的约定）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+      - name: 《Effective Java》第 3 版（Joshua Bloch）· 条目 11 覆盖 equals 时总要覆盖 hashCode
+  - slug: collections.linkedhashmap-lru
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: collections.other-maps
+    type: MECHANISM
+    title: LinkedHashMap 怎么保持顺序？怎么用它实现 LRU 缓存？
+    summary: |
+      - LinkedHashMap 继承 HashMap，另外用一条双向链表把所有节点串起来，遍历时按链表的顺序
+      - 默认按插入顺序；构造时把 accessOrder 设为 true 就按访问顺序：get 或 put 已有的 key 时，把这个节点移到链表尾部
+      - 每次插入新元素后会调用 removeEldestEntry，传入链表头部最老的节点；默认返回 false，重写成“size() 超过容量时返回 true”，就会自动删掉它
+      - 两者结合就是 LRU 缓存：链表头部是最久没访问的，满了先淘汰它；get、put 都是 O(1)
+      - 手写 LRU 也是同样的思路：HashMap 按 key 找到链表节点，双向链表维护访问顺序，访问时移到尾部，满了删头部
+      - 它不是线程安全的，多线程下要自己加锁；生产环境一般直接用 Caffeine 这类缓存库
+    sources:
+      - name: Java SE 21 API · LinkedHashMap（access-order 和 removeEldestEntry）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashMap.html
+  - slug: collections.hashtable
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: collections.other-maps
+    type: COMPARISON
+    title: Hashtable 和 HashMap 有什么区别？为什么现在不推荐用 Hashtable？
+    summary: |
+      - 线程安全：Hashtable 的公开方法都加了 synchronized，整张表一把锁；HashMap 不做同步
+      - null：Hashtable 的 key 和 value 都不能是 null，否则抛 NullPointerException；HashMap 允许一个 null key 和任意多个 null value
+      - 实现：Hashtable 默认容量 11，扩容为 2n + 1，下标直接用 hashCode 取模；HashMap 容量是 2 的幂，JDK 8 起还有红黑树
+      - 出身：Hashtable 是 JDK 1.0 的类，继承 Dictionary，后来才实现 Map 接口，还保留着老的 Enumeration 遍历方式
+      - 不推荐：一把锁，并发时互相等待；“先查再放”这样的复合操作仍要自己加锁。Javadoc 也建议：不需要线程安全就用 HashMap，需要高并发就用 ConcurrentHashMap
+    sources:
+      - name: Java SE 21 API · Hashtable
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Hashtable.html
+
+  # ---- Queue 与 Deque ----
+  - slug: collections.stack-queue
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: collections.queue
+    type: MECHANISM
+    title: Java 里栈和队列该用哪个类？ArrayDeque 和 PriorityQueue 是怎么实现的？
+    summary: |
+      - 栈和普通队列都推荐用 ArrayDeque：Stack 继承 Vector，每个方法都加锁，还能按下标插入删除，Javadoc 建议用 Deque 代替它
+      - ArrayDeque 是循环数组，用 head、tail 两个下标，两端增删都是均摊 O(1)，满了就扩容；Javadoc 说它当栈用通常比 Stack 快，当队列用通常比 LinkedList 快
+      - ArrayDeque 不能存 null（poll、peek 用 null 表示队列为空），也不是线程安全的
+      - PriorityQueue 是用数组存的二叉堆，默认是小顶堆：offer 和 poll 要上浮或下沉，O(log n)，peek 取堆顶 O(1)
+      - 优先级由元素的 Comparable 或构造时传入的 Comparator 决定；直接遍历不保证按优先级顺序；多线程下用 PriorityBlockingQueue
+    sources:
+      - name: Java SE 21 API · ArrayDeque
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayDeque.html
+      - name: Java SE 21 API · Stack
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Stack.html
+      - name: Java SE 21 API · PriorityQueue
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/PriorityQueue.html
+
+  # ---- 并发容器 ----
+  - slug: collections.concurrenthashmap
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: collections.concurrent
+    type: MECHANISM
+    title: ConcurrentHashMap 是怎么保证线程安全的？1.7 和 1.8 有什么区别？
+    summary: |
+      - 1.7 用分段锁：整张表分成若干个 Segment（默认 16 个），每个 Segment 是一把 ReentrantLock，管着一个小哈希表；写只锁所在的段，不同的段可以同时写
+      - 1.8 去掉了分段，结构和 HashMap 一样是数组加链表、红黑树：桶是空的就用 CAS 放入第一个节点，不空就用 synchronized 锁住桶的头节点再操作，锁的粒度缩小到一个桶
+      - 1.8 改用 synchronized：锁很细，竞争少，JVM 对 synchronized 做过优化，开销不大，而且不用额外创建锁对象，更省内存
+      - 读不加锁：节点的 value 和 next 都是 volatile，数组元素也按 volatile 的方式读，总能看到别的线程已经写完的结果
+      - key 和 value 都不能是 null：并发下 get 返回 null 时，分不清是没有这个 key 还是值本身就是 null，也没法再用 containsKey 确认，中间可能已经被改了
+      - 线程安全只针对单个操作；“先 get 再 put”这样的复合操作要用 putIfAbsent、computeIfAbsent、merge 等原子方法
+    sources:
+      - name: Java SE 21 API · ConcurrentHashMap
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html
+      - name: OpenJDK 源码 · ConcurrentHashMap.java（JDK 7u）Segment
+        url: https://github.com/openjdk/jdk7u/blob/master/jdk/src/share/classes/java/util/concurrent/ConcurrentHashMap.java
+      - name: OpenJDK 源码 · ConcurrentHashMap.java（JDK 21）开头的实现说明、putVal
+        url: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/java.base/share/classes/java/util/concurrent/ConcurrentHashMap.java
+  - slug: collections.blocking-queue
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: collections.concurrent
+    type: ENUMERATION
+    title: 常用的阻塞队列有哪些？有界和无界有什么区别？
+    summary: |
+      - BlockingQueue 在队列的基础上加了阻塞：队列满时 put 会等，队列空时 take 会等；offer、poll 可以带超时，不想等就用不带超时的 offer、poll
+      - ArrayBlockingQueue：基于数组，有界，创建时必须给容量；一把 ReentrantLock 加 notEmpty、notFull 两个条件，可以选公平锁
+      - LinkedBlockingQueue：基于链表，不给容量时默认是 Integer.MAX_VALUE，相当于无界；放和取各用一把锁，可以同时进行，吞吐量通常更高
+      - 其他：PriorityBlockingQueue 无界、按优先级出队；DelayQueue 无界、元素到期后才能取出，适合延时任务；SynchronousQueue 不存元素，每个 put 都要等一个 take
+      - 有界队列满了会让生产者等待或被拒绝，起到限流的作用；无界队列永远放得进去，生产比消费快时会一直堆积直到内存溢出，Executors.newFixedThreadPool 的风险就在这里（用的是不给容量的 LinkedBlockingQueue）
+    sources:
+      - name: Java SE 21 API · BlockingQueue
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/BlockingQueue.html
+      - name: Java SE 21 API · java.util.concurrent（Queues 一段）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html
+      - name: 《Java 并发编程实战》（Brian Goetz 等）· 5.3 阻塞队列和生产者-消费者模式
+  - slug: collections.chm-size-resize
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: collections.concurrent
+    type: MECHANISM
+    title: ConcurrentHashMap 的 size 是怎么统计的？扩容时多个线程怎么协作？
+    summary: |
+      - 1.7 的 size：先不加锁，把各个 Segment 的元素数和修改次数加一遍，连续两遍修改次数一样就返回；一直在变，就把所有 Segment 锁上再算
+      - 1.8 的计数学的是 LongAdder：先用 CAS 加 baseCount，CAS 失败说明有竞争，就改到 CounterCell 数组里分给自己的那一格上加，减少争抢
+      - size() 把 baseCount 和所有 CounterCell 加起来，并发修改时只是估计值；元素可能超过 int 的范围，推荐用返回 long 的 mappingCount()
+      - 1.8 扩容：容量翻倍，把旧数组从后往前分成若干段（每段至少 16 个桶），每个线程用 CAS 认领一段来迁移；迁移一个桶时锁住它的头节点，迁移完在旧位置放一个 ForwardingNode
+      - 别的线程 put 时遇到 ForwardingNode，就知道正在扩容，先去帮忙迁移再继续；get 遇到它就转到新数组里找，不会被阻塞
+      - sizeCtl 负责协调：正数是下次扩容的阈值，负数表示正在初始化或扩容，扩容时还记着参与的线程数
+    sources:
+      - name: OpenJDK 源码 · ConcurrentHashMap.java（JDK 21）addCount、transfer、helpTransfer
+        url: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/java.base/share/classes/java/util/concurrent/ConcurrentHashMap.java
+      - name: OpenJDK 源码 · ConcurrentHashMap.java（JDK 7u）size
+        url: https://github.com/openjdk/jdk7u/blob/master/jdk/src/share/classes/java/util/concurrent/ConcurrentHashMap.java
+      - name: Java SE 21 API · ConcurrentHashMap.mappingCount
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html
+  - slug: collections.copy-on-write
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: collections.concurrent
+    type: MECHANISM
+    title: CopyOnWriteArrayList 为什么读不用加锁？适合什么场景？
+    summary: |
+      - 写时复制：add、set、remove 时先加锁，把当前数组复制一份，在副本上修改，再把 volatile 的数组引用指向新数组
+      - 读直接读当前的数组，不加锁：一个数组发布出来后就不会再被修改，读到的要么是旧数组、要么是新数组，都是完整的
+      - 迭代器遍历的是创建时的数组快照，不会抛 ConcurrentModificationException，但看不到之后的修改，也不支持用迭代器删除
+      - 代价：每次写都要复制整个数组，写得多、元素多时开销很大，还会产生大量垃圾
+      - 适合读多写少、数据量不大的场景，比如监听器列表、配置、黑白名单
+      - 对比 Vector 和 Collections.synchronizedList：每个方法都加锁，读写互相阻塞，遍历时还要自己在外面加锁
+    sources:
+      - name: Java SE 21 API · CopyOnWriteArrayList
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CopyOnWriteArrayList.html
+      - name: 《Java 并发编程实战》（Brian Goetz 等）· 5.2.3 CopyOnWriteArrayList
