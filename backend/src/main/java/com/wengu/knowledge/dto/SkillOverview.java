@@ -25,8 +25,38 @@ public record SkillOverview(String graphName, SkillProgress progress, int skillC
      *
      * @param skillCount   清单包括几个技能
      * @param coveredCount 其中几个已经有官方题
+     * @param pace         按最近的速度还要多久；算不出来时为 null
      */
-    public record Checklist(CoreProgress core, int skillCount, int coveredCount) {
+    public record Checklist(CoreProgress core, int skillCount, int coveredCount, Pace pace) {
+    }
+
+    /**
+     * 按最近的实际速度，没学的核心题还要多久学完（#147，决策 062 第 5 节）。
+     * 实际速度里已经扣掉了复习占的名额和没学的日子，所以不用每天学几个的设置值算。
+     * 它假设以后新学的都是核心题，只是个大概。
+     *
+     * @param days     按最近几个学习日算，含今天
+     * @param learned  这几天新学了几个，不限于核心题
+     * @param daysLeft 大约还要几天，向上取整
+     */
+    public record Pace(int days, int learned, int daysLeft) {
+
+        /** 最多看最近几天：太长反映不出最近的状态，太短受某一天的影响大 */
+        public static final int MAX_DAYS = 28;
+
+        /** 开始学习不满这么多天时不算 */
+        static final int MIN_DAYS = 7;
+
+        /**
+         * @param notLearned 没学的核心题
+         * @return 学的天数太少、最近没有新学、核心题都学过了时为 null
+         */
+        public static Pace of(int days, int learned, int notLearned) {
+            if (days < MIN_DAYS || learned == 0 || notLearned == 0) {
+                return null;
+            }
+            return new Pace(days, learned, Math.ceilDiv(notLearned * days, learned));
+        }
     }
 
     /** 一个档位和它的技能 */

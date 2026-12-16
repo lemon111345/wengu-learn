@@ -53,6 +53,16 @@ export function checklistText(checklist: Checklist): string {
   return notAdded ? `${text}；${notAdded}` : text
 }
 
+/** 必会清单还要多久，如“按最近 28 天的速度（新学了 10 个），没学的 46 道大约还要 4 个月”。算不出来时为空 */
+export function paceText({ core, pace }: Checklist): string {
+  if (!pace) {
+    return ''
+  }
+  // 只是估算，天数多时写成月，免得显得很准
+  const left = pace.daysLeft < 60 ? `${pace.daysLeft} 天` : `${Math.round(pace.daysLeft / 30)} 个月`
+  return `按最近 ${pace.days} 天的速度（新学了 ${pace.learned} 个），没学的 ${core.progress.counts.NEW} 道大约还要 ${left}`
+}
+
 /** 学过几道：除了没学的都算，包括已会和变暗的 */
 export function learnedCount(progress: SkillProgress): number {
   return progress.total - progress.counts.NEW

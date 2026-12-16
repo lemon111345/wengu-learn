@@ -63,6 +63,18 @@ export interface Checklist {
   skillCount: number
   /** 其中几个已经有官方题。官方题是一个技能一个技能写的，没写全时页面要写明 */
   coveredCount: number
+  /** 按最近的速度还要多久；开始学习不满 7 天、最近没有新学、都学过了时为 null */
+  pace: Pace | null
+}
+
+/** 按最近的实际速度，没学的核心题还要多久学完（决策 062 第 5 节） */
+export interface Pace {
+  /** 按最近几个学习日算，含今天 */
+  days: number
+  /** 这几天新学了几个 */
+  learned: number
+  /** 大约还要几天 */
+  daysLeft: number
 }
 
 export interface SkillRow {
