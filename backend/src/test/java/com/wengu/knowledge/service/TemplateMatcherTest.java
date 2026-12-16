@@ -16,11 +16,15 @@ import com.wengu.skill.dto.TemplateStatus;
 import com.wengu.skill.service.SkillService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -79,7 +83,7 @@ class TemplateMatcherTest {
     }
 
     @Test
-    void 点到三分之二以上才默认算同一道_没点到的列出原文() {
+    void 点到五分之三以上才默认算同一道_没点到的列出原文() {
         reply(match(1, 1, 1, 3), match(2, 2, 2), match(3, null));
 
         TemplateMatcher.Result result = matcher.match(MYSQL, TEMPLATES, EXISTING);
@@ -92,6 +96,20 @@ class TemplateMatcherTest {
         assertThat(result.promptTokens()).isEqualTo(100);
         assertThat(result.completionTokens()).isEqualTo(50);
         verifyCalls(1);
+    }
+
+    @ParameterizedTest(name = "{0} 条点到 {1} 条：{2}")
+    @CsvSource({"4,3,true", "4,2,false", "5,3,true", "5,2,false", "6,4,true", "6,3,false", "7,5,true", "7,4,false"})
+    void 要点条数不同时的分界(int total, int covered, boolean same) {
+        String summary = IntStream.rangeClosed(1, total).mapToObj(i -> "- 要点 " + i).collect(Collectors.joining("\n"));
+        Template template = new Template("mysql", "mysql.one", 1, TemplateStatus.REVIEWED, Depth.MAIN, "mysql.index",
+                "CONCEPT", "索引有哪些类型？", summary, List.of(new TemplateSource("MySQL 官方文档", null)));
+        reply(match(1, 1, IntStream.rangeClosed(1, covered).boxed().toArray(Integer[]::new)));
+
+        TemplateMatcher.Closest closest = matcher.match(MYSQL, List.of(template), EXISTING).closest().get("mysql.one");
+
+        assertThat(closest.missing()).hasSize(total - covered);
+        assertThat(closest.same()).isEqualTo(same);
     }
 
     @Test

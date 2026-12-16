@@ -42,9 +42,9 @@ public class TemplateMatcher {
     /** 要的是稳定：同样的题每次判断都一样 */
     static final double TEMPERATURE = 0.0;
 
-    /** 点到官方题至少 2/3 的要点，才默认算同一道（决策 061） */
-    private static final int MIN_COVERED_NUMERATOR = 2;
-    private static final int MIN_COVERED_DENOMINATOR = 3;
+    /** 点到官方题至少 3/5 的要点，才默认算同一道。用 2/3 时，5 条要点的题取整后要点到 4 条，偏严（决策 061 第 6 节） */
+    private static final int MIN_COVERED_NUMERATOR = 3;
+    private static final int MIN_COVERED_DENOMINATOR = 5;
 
     /** 输出解析不了或者漏了官方题时，再试一次（同技能分类） */
     private static final int MAX_ATTEMPTS = 2;
