@@ -10,6 +10,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.wengu.knowledge.dto.KnowledgePointType;
 import com.wengu.knowledge.entity.KnowledgePoint;
 import com.wengu.knowledge.entity.KnowledgePointStatus;
+import com.wengu.knowledge.entity.SkillSource;
 import com.wengu.knowledge.mapper.KnowledgePointMapper;
 import com.wengu.knowledge.mapper.KpSourceMapper;
 import com.wengu.common.exception.BusinessException;
@@ -112,6 +113,7 @@ class PlanServiceTest {
         // 空库上 V7 删掉了默认用户和它的设置（决策 017），用户 1 没有设置时先插入一行
         jdbc.update("INSERT IGNORE INTO user_settings (user_id, daily_new_limit, timezone, day_start_hour)"
                 + " VALUES (1, 3, 'Asia/Shanghai', 4)");
+        jdbc.update("UPDATE user_settings SET ignored_skills = NULL WHERE user_id = 1");
         settingsService.update(1, new UpdateSettingsRequest("Asia/Shanghai", 4, 3));
         completionMapper.delete(null);
         planPickMapper.delete(null);
@@ -1068,6 +1070,88 @@ class PlanServiceTest {
         firstReview(second, NOW);
         assertThat(planService.today(1).newItems()).isEmpty();
         assertThat(completionMapper.selectCount(null)).isEqualTo(1);
+    }
+
+    // ---- #147 按技能档位排新学（决策 062） ----
+
+    /** 一个分到某个技能的新知识；skill 为 null 表示分过了、没对上官方技能 */
+    private KnowledgePoint newKpOf(String skill, String title, int sortOrder) {
+        KnowledgePoint kp = newKp(title, sortOrder);
+        kp.setSkillSlug(skill);
+        kp.setSkillSource(SkillSource.AI);
+        knowledgePointMapper.updateById(kp);
+        return kp;
+    }
+
+    @Test
+    void 派发的按技能档位排_同一档内按学习顺序() {
+        settingsService.update(1, new UpdateSettingsRequest(null, null, 10));
+        // 学习顺序和档位正好相反
+        newKp("还没分", 1);
+        newKpOf("project", "项目经历", 2);
+        newKpOf(null, "其他", 3);
+        newKpOf("netty", "加分", 4);
+        newKpOf("mq", "常考", 5);
+        newKpOf("redis", "必会 1", 6);
+        newKpOf("mysql", "必会 2", 7);
+        newKpOf("redis", "必会 3", 8);
+
+        assertThat(titles(planService.today(1).newItems())).containsExactly(
+                "必会 1", "必会 2", "必会 3", "常考", "加分", "还没分", "项目经历", "其他");
+    }
+
+    @Test
+    void 有必会的待学时只派必会的_不够了才往下补() {
+        KnowledgePoint required = newKpOf("redis", "必会 1", 10);
+        newKpOf("mysql", "必会 2", 11);
+        newKpOf("spring", "必会 3", 12);
+        newKpOf("netty", "加分", -5);
+        newKpOf("mq", "常考", 1);
+
+        assertThat(titles(planService.today(1).newItems())).containsExactly("必会 1", "必会 2", "必会 3");
+
+        firstReview(required, NOW.minus(Duration.ofDays(1)));
+        assertThat(titles(planService.today(1).newItems())).containsExactly("必会 2", "必会 3", "常考");
+    }
+
+    @Test
+    void 不考虑的技能排在最后_其他都学完才派发() {
+        newKpOf("redis", "不考虑的必会", 1);
+        KnowledgePoint other = newKpOf(null, "其他", 2);
+        KnowledgePoint bonus = newKpOf("netty", "加分", 3);
+        KnowledgePoint common = newKpOf("mq", "常考", 4);
+        settingsService.ignoreSkill(1, "redis");
+
+        assertThat(titles(planService.today(1).newItems())).containsExactly("常考", "加分", "其他");
+
+        Instant yesterday = NOW.minus(Duration.ofDays(1));
+        firstReview(other, yesterday);
+        firstReview(bonus, yesterday);
+        firstReview(common, yesterday);
+        assertThat(titles(planService.today(1).newItems())).containsExactly("不考虑的必会");
+
+        // 恢复后马上回到原来的档位
+        newKpOf("mq", "常考 2", 0);
+        settingsService.restoreSkill(1, "redis");
+        assertThat(titles(planService.today(1).newItems())).containsExactly("不考虑的必会", "常考 2");
+    }
+
+    @Test
+    void 学到一半的和今天加入的不看档位_仍在派发的前面() {
+        newKpOf("redis", "必会 1", 1);
+        newKpOf("mysql", "必会 2", 2);
+        KnowledgePoint requiredStarted = newKpOf("redis", "学到一半的必会", 9);
+        KnowledgePoint bonusStarted = newKpOf("netty", "学到一半的加分", 8);
+        KnowledgePoint ignoredPicked = newKpOf("docker", "加入的不考虑", 7);
+        settingsService.ignoreSkill(1, "docker");
+        settingsService.update(1, new UpdateSettingsRequest(null, null, 4));
+        studySession(requiredStarted, NOW);
+        studySession(bonusStarted, NOW);
+        pick(ignoredPicked);
+
+        // 学到一半的按学习顺序，不按档位
+        assertThat(titles(planService.today(1).newItems())).containsExactly(
+                "学到一半的加分", "学到一半的必会", "加入的不考虑", "必会 1");
     }
 
     @Test
