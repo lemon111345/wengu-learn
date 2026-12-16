@@ -112,15 +112,15 @@ public class InterviewFlowRehearsal {
     }
 
     /** 参考答法切得出来、后面没有混进接着问的提示 */
-    private static String referenceAnswerCheck(String answer) {
+    static String referenceAnswerCheck(String answer) {
         if (answer == null) {
             return "**切不出**";
         }
         return answer.contains("接着问") || answer.contains("追问") ? "**混进了追问**" : "是";
     }
 
-    /** 一整段对话：老师和学生都由模型扮演；轮数提示和正式代码一样（LearningChatPrompt.turnNote） */
-    private Flow flow(String label, String system, String kickoff, int maxAnswers) {
+    /** 一整段对话：老师和学生都由模型扮演；轮数提示和正式代码一样（LearningChatPrompt.turnNote）。DesignFlowRehearsal 也用它 */
+    Flow flow(String label, String system, String kickoff, int maxAnswers) {
         StringBuilder text = new StringBuilder();
         List<ChatTurn> teacherView = new ArrayList<>(List.of(ChatTurn.user(kickoff)));
         List<ChatTurn> studentView = new ArrayList<>();
@@ -130,6 +130,11 @@ public class InterviewFlowRehearsal {
         int answers = 0;
         while (true) {
             String reply = chat(system, teacherView, LearningChatPrompt.TEMPERATURE).strip();
+            // 老师的第一条不可能是要求完整作答，误带的标记由程序去掉（#179：设计题的复习开场偶尔会带上）
+            if (answers == 0 && reply.contains(Marker.RESTATE.text())) {
+                System.out.println(label + " 开场误带【完整作答】，已去掉");
+                reply = reply.replace(Marker.RESTATE.text(), "").strip();
+            }
             teacherView.add(ChatTurn.assistant(reply));
             lengths.add(reply.length());
             last = reply;
@@ -154,7 +159,7 @@ public class InterviewFlowRehearsal {
                 ended ? ReferenceAnswers.extract(closing) : null, text.toString());
     }
 
-    private String chat(String system, List<ChatTurn> history, double temperature) {
+    String chat(String system, List<ChatTurn> history, double temperature) {
         List<String> parts = llm.stream(system, history, temperature).collectList().block();
         return parts == null ? "" : String.join("", parts);
     }
