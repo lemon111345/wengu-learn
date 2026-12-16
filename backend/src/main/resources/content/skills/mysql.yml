@@ -23,3 +23,420 @@ topics:
   - slug: mysql.scaling
     name: 主从与分库分表
     description: 主从复制、读写分离、分库分表
+templates:
+  # ---- 总览 ----
+  - slug: mysql.storage-engines
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: mysql.overview
+    type: COMPARISON
+    title: InnoDB 和 MyISAM 有什么区别？
+    summary: |
+      - 事务：InnoDB 支持事务，有提交和回滚；MyISAM 不支持，一批修改执行到一半出错，前面的改动撤不回来
+      - 锁：InnoDB 支持行锁，读写可以并发；MyISAM 只有表锁，更新时整张表的其他读写都要等
+      - 崩溃恢复：InnoDB 有 redo log，宕机重启后能自动恢复已提交的数据；MyISAM 没有，崩溃后表可能损坏，要手动修复
+      - 索引结构：两者都用 B+ 树。InnoDB 的数据就存在主键索引的叶子节点里（聚簇索引）；MyISAM 的索引和数据分成两个文件，叶子节点存的是数据行的位置
+      - 其他：InnoDB 支持外键；不带条件的 count(*)，MyISAM 直接返回记好的行数，InnoDB 要扫描索引来数
+      - 怎么选：MySQL 5.5 起默认就是 InnoDB，一般都用它；全文索引曾经只有 MyISAM 支持，5.6 起 InnoDB 也支持，MyISAM 现在已经很少用
+    sources:
+      - name: MySQL 8.4 参考手册 · Introduction to InnoDB
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-introduction.html
+      - name: MySQL 8.4 参考手册 · The MyISAM Storage Engine
+        url: https://dev.mysql.com/doc/refman/8.4/en/myisam-storage-engine.html
+  - slug: mysql.sql-execution
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.overview
+    type: MECHANISM
+    title: 一条 SQL 语句在 MySQL 里是怎么执行的？
+    summary: |
+      - MySQL 分两层：上面是 Server 层，负责连接、解析、优化、执行；下面是存储引擎层，负责存取数据，InnoDB、MyISAM 都是可以替换的引擎
+      - 连接：客户端连上后先验证用户名和密码，再取出这个用户的权限；连接会占内存，所以应用一般用连接池
+      - 解析：先做词法和语法分析，语法有错就在这一步报错，再检查表和列是否存在；8.0 之前在这前面还有查询缓存，因为表一更新缓存就失效，命中率低，8.0 已经移除
+      - 优化：优化器按估算的成本决定用哪个索引、几张表按什么顺序连接，生成执行计划，用 EXPLAIN 可以看到
+      - 执行：执行器按计划调用存储引擎的接口一行行取数据，引擎没能判断的条件由 Server 层再过滤，最后把结果返回给客户端
+      - 更新语句前面的步骤一样，执行时还要写日志：InnoDB 写 undo log 和 redo log，Server 层写 binlog
+    sources:
+      - name: MySQL 8.4 参考手册 · Overview of MySQL Storage Engine Architecture
+        url: https://dev.mysql.com/doc/refman/8.4/en/pluggable-storage-overview.html
+      - name: MySQL 8.0 参考手册 · What Is New in MySQL 8.0（移除查询缓存）
+        url: https://dev.mysql.com/doc/refman/8.0/en/mysql-nutshell.html
+      - name: 《高性能 MySQL》第 4 版 · 第 1 章 MySQL 架构、第 8 章 查询性能优化
+
+  # ---- 索引 ----
+  - slug: mysql.bplus-tree
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: mysql.index
+    type: MECHANISM
+    title: MySQL 的索引为什么用 B+ 树？
+    summary: |
+      - 索引存在磁盘上，按页读取（InnoDB 一页默认 16KB），查询慢主要慢在读磁盘，所以目标是让树尽量矮，少读几次页
+      - B+ 树的非叶子节点只存键和指向下一层的指针，一页能放上千个，三四层就能存千万级的数据；所有数据都在叶子节点，每次查询走的层数一样，很稳定
+      - 叶子节点按键的顺序排好，并用双向链表连起来，范围查询和排序只要找到起点，再顺着往后读
+      - 和二叉树、红黑树比：它们每个节点只有两个分支，数据多了树会很高，每一层都可能是一次磁盘 IO
+      - 和 B 树比：B 树的非叶子节点也存数据，一页能放的键更少，树更高；范围查询还要在上下层之间来回走
+      - 和哈希索引比：哈希等值查询快，但不支持范围查询、排序和最左前缀匹配
+    sources:
+      - name: MySQL 8.4 参考手册 · The Physical Structure of an InnoDB Index
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-physical-structure.html
+      - name: 《高性能 MySQL》第 4 版 · 第 7 章 创建高性能的索引
+  - slug: mysql.clustered-index
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: mysql.index
+    type: COMPARISON
+    title: 聚簇索引和二级索引有什么区别？什么是回表？
+    summary: |
+      - 聚簇索引的叶子节点存整行数据，数据本身就按它的顺序组织，所以一张表只有一个；二级索引的叶子节点只存索引列和主键值
+      - 聚簇索引就是主键索引；没有主键就用第一个所有列都非空的唯一索引，再没有就用 InnoDB 生成的隐藏行 id
+      - 回表：用二级索引查到主键值后，再拿主键去聚簇索引里取整行。查到的行多时，回表是大量的随机读，优化器可能宁愿全表扫描
+      - 覆盖索引：要查的列都在二级索引里，就不用回表，EXPLAIN 的 Extra 显示 Using index；所以少写 select *，把常查的列放进联合索引
+      - 索引下推（5.6 起）：联合索引里用不上查找、但已经包含的列，先在索引里判断条件，不满足的就不回表，Extra 显示 Using index condition
+      - 主键推荐用自增的：按顺序追加，页写得满；随机的主键（如 UUID）会插到中间，造成页分裂，而且主键越长，每个二级索引都跟着变大
+    sources:
+      - name: MySQL 8.4 参考手册 · Clustered and Secondary Indexes
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html
+      - name: MySQL 8.4 参考手册 · Index Condition Pushdown Optimization
+        url: https://dev.mysql.com/doc/refman/8.4/en/index-condition-pushdown-optimization.html
+      - name: MySQL 8.4 参考手册 · The Physical Structure of an InnoDB Index（顺序和随机插入时页的填充）
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-physical-structure.html
+  - slug: mysql.index-failure
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: mysql.index
+    type: TROUBLESHOOTING
+    title: 哪些情况下索引会失效？最左前缀原则是什么？
+    summary: |
+      - 最左前缀：联合索引 (a, b, c) 先按 a 排序，a 相同再按 b，所以条件要从最左的列开始、连续地用；只有 b 的条件一般用不上它（8.0 的跳跃扫描是少数例外）
+      - 中间某一列用了范围条件（>、<、between），它后面的列就不能再用来定位，只能用来过滤
+      - 对索引列做函数或运算会失效，如 DATE(d) = '2026-01-01'、a + 1 = 2；要改写成对列的直接比较，如 d 的范围条件
+      - 隐式类型转换：字符串列和数字比较，如 phone = 13800000000，相当于对列做了转换，会失效；反过来，数字列和字符串比较不受影响
+      - like 以 % 开头，或者 or 的某一边没有索引，也没法用索引定位
+      - !=、is null、not in 并不是一定不走索引：优化器按成本选择，要查的行占大部分时，全表扫描反而更快，它就不用索引；到底用没用，以 EXPLAIN 为准
+    sources:
+      - name: MySQL 8.4 参考手册 · Multiple-Column Indexes
+        url: https://dev.mysql.com/doc/refman/8.4/en/multiple-column-indexes.html
+      - name: MySQL 8.4 参考手册 · Type Conversion in Expression Evaluation
+        url: https://dev.mysql.com/doc/refman/8.4/en/type-conversion.html
+      - name: MySQL 8.4 参考手册 · Range Optimization（含跳跃扫描）
+        url: https://dev.mysql.com/doc/refman/8.4/en/range-optimization.html
+  - slug: mysql.index-design
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.index
+    type: ENUMERATION
+    title: 建索引要注意什么？哪些情况不适合建索引？
+    summary: |
+      - 给经常出现在 where、order by、group by 和连接条件里的列建索引，而不是每一列都建
+      - 选区分度高的列：不同的值越多，索引过滤掉的行越多；性别、状态这类列单独建索引，通常用处不大
+      - 多个条件常常一起用时，建一个联合索引，比给每列单独建更好：等值条件的列放前面，范围条件的列放后面，再尽量做到覆盖索引
+      - 很长的字符串可以只给前几个字符建索引（前缀索引），省空间，代价是不能用来做覆盖索引和排序
+      - 索引不是越多越好：每次增删改都要维护所有索引，还占磁盘和内存，优化器也要多比较；(a) 和 (a, b) 这样重复的索引可以去掉前一个
+      - 不适合建的情况：数据量很小的表、很少用来查询的列、更新非常频繁的列
+    sources:
+      - name: MySQL 8.4 参考手册 · How MySQL Uses Indexes
+        url: https://dev.mysql.com/doc/refman/8.4/en/mysql-indexes.html
+      - name: 《高性能 MySQL》第 4 版 · 第 7 章 创建高性能的索引
+  - slug: mysql.bplus-tree-height
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.index
+    type: MECHANISM
+    title: 三层 B+ 树能存多少数据？单表超过 2000 万行就要拆吗？
+    summary: |
+      - 估算的前提：一页 16KB；非叶子节点的每一项是主键加页号，主键用 bigint 时约 8 + 6 = 14 字节；叶子节点存整行数据
+      - 非叶子节点一页约能放 16KB / 14B ≈ 1170 项；一行按 1KB 算，叶子节点一页放 16 行
+      - 两层约 1170 × 16 ≈ 1.9 万行，三层约 1170 × 1170 × 16 ≈ 2190 万行，这就是“2000 万”的由来
+      - 这个数随行的大小变化：一行只有 200 字节时，三层能放一亿行左右；页里还有页头、记录头，也不会完全写满，实际会少一些
+      - 所以 2000 万不是硬限制：超过以后树可能变成四层，一次查询多读一页，而上面几层通常已经缓存在内存里，性能不会突然变差
+      - 要不要拆，看实际的查询耗时、写入压力、磁盘，以及加字段、备份要花多久，而不是只看行数
+    sources:
+      - name: MySQL 8.4 参考手册 · The Physical Structure of an InnoDB Index
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-physical-structure.html
+      - name: 《高性能 MySQL》第 4 版 · 第 7 章 创建高性能的索引
+
+  # ---- 事务与 MVCC ----
+  - slug: mysql.acid
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: mysql.transaction
+    type: MECHANISM
+    title: 事务的 ACID 是什么？InnoDB 是怎么实现的？
+    summary: |
+      - 事务是一组要么全部成功、要么全部失败的操作，典型例子是转账：一边扣钱、一边加钱，不能只做一半
+      - 原子性（A）：全部成功或全部撤销。靠 undo log：修改前先记下怎么改回去，出错或回滚时按它恢复
+      - 持久性（D）：提交之后，即使宕机也不丢。靠 redo log：提交时先把修改写进日志并刷到磁盘，数据页可以晚点再写，重启时按日志恢复
+      - 隔离性（I）：并发的事务互相不干扰。写和写之间靠锁，读和写之间靠 MVCC，读不用等写
+      - 一致性（C）：数据始终满足业务规则和约束，比如转账前后总额不变；它是目的，由前三个特性，加上数据库的约束和正确的业务代码共同保证
+      - 默认每条语句自动提交，是一个单独的事务；多条语句要放在一起，就用 begin 开始、commit 或 rollback 结束
+    sources:
+      - name: MySQL 8.4 参考手册 · InnoDB and the ACID Model
+        url: https://dev.mysql.com/doc/refman/8.4/en/mysql-acid.html
+      - name: MySQL 8.4 参考手册 · Undo Logs
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-undo-logs.html
+      - name: MySQL 8.4 参考手册 · Redo Log
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-redo-log.html
+  - slug: mysql.isolation-levels
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: mysql.transaction
+    type: COMPARISON
+    title: 事务有哪些隔离级别？分别解决什么问题？
+    summary: |
+      - 并发事务会带来三种读的问题。脏读：读到别的事务还没提交的修改；不可重复读：同一个事务里两次读同一行，值不一样；幻读：两次按同样的条件查，多出或少了几行
+      - 读未提交：什么都不防，三种问题都可能出现，几乎不用
+      - 读已提交（RC）：只能读到已经提交的数据，解决脏读；Oracle、PostgreSQL 的默认级别
+      - 可重复读（RR）：同一个事务里多次读的结果一致，再解决不可重复读；InnoDB 的默认级别，还用 MVCC 和临键锁避免了大部分幻读
+      - 串行化：普通的读也加锁，读写互相等待，三种问题都没有，但并发最差
+      - InnoDB 默认用 RR 有历史原因：早期的 binlog 记录的是 SQL 语句，在 RC 下从库按提交顺序重放，结果可能和主库不一致；现在 binlog 默认按行记录，不少公司改用 RC，换来更少的锁和更高的并发
+    sources:
+      - name: MySQL 8.4 参考手册 · Transaction Isolation Levels
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html
+      - name: 《高性能 MySQL》第 4 版 · 第 1 章 MySQL 架构（隔离级别）
+  - slug: mysql.mvcc
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: mysql.transaction
+    type: MECHANISM
+    title: MVCC 是什么？是怎么实现的？
+    summary: |
+      - MVCC（多版本并发控制）给一行数据保留多个历史版本，普通的 select 读某个时刻的版本（快照读），不用加锁，读和写互相不阻塞
+      - 版本链：每行都有隐藏字段，其中 DB_TRX_ID 是最后修改它的事务 id，DB_ROLL_PTR 指向 undo log 里的上一个版本，一个个旧版本就这样串成链表
+      - ReadView 是读的那一刻的快照，记着当时还没提交的事务 id 列表（m_ids）、其中最小的 id、下一个要分配的 id，以及创建它的事务 id
+      - 可见性判断：版本的事务 id 是自己的，或者小于最小活跃 id，可见；大于等于下一个要分配的 id，不可见；在中间的，看在不在 m_ids 里，在就是还没提交，不可见。不可见就沿版本链找上一个版本
+      - RC 和 RR 的差别在 ReadView 什么时候生成：RC 每次快照读都生成新的，所以能看到别人刚提交的修改；RR 只在第一次快照读时生成，之后一直复用，所以结果一致
+      - select ... for update、update、delete 是当前读，读的是最新版本并且加锁，不走 ReadView
+    sources:
+      - name: MySQL 8.4 参考手册 · InnoDB Multi-Versioning
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-multi-versioning.html
+      - name: MySQL 8.4 参考手册 · Consistent Nonlocking Reads
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html
+  - slug: mysql.phantom-read
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.transaction
+    type: MECHANISM
+    title: InnoDB 的可重复读解决了幻读吗？
+    summary: |
+      - 幻读是同一个事务里按同样的条件查两次，第二次多出了别的事务新插入的行；解决了大部分，但没有完全解决
+      - 快照读（普通 select）靠 MVCC：整个事务复用第一次读时的 ReadView，之后别人插入的行看不到
+      - 当前读（for update、update、delete）靠临键锁：除了锁住查到的记录，还锁住它们之间的间隙，别的事务没法在这个范围里插入
+      - 仍会出现的情况：先用普通 select 读，别的事务插入一行并提交，自己再用 for update 读或 update，会读到、改到这一行；被自己改过之后，普通 select 也能看到它了
+      - 原因是两种读看的版本不同：前面的快照读没有加锁，拦不住别人插入，后面的当前读又总是读最新的数据
+      - 要避免，就在事务开始时先用 select ... for update 把范围锁住，代价是别的事务要等；或者使用串行化级别
+    sources:
+      - name: MySQL 8.4 参考手册 · Phantom Rows
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-next-key-locking.html
+      - name: MySQL 8.4 参考手册 · Consistent Nonlocking Reads
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html
+
+  # ---- 锁 ----
+  - slug: mysql.innodb-locks
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: mysql.locks
+    type: MECHANISM
+    title: InnoDB 有哪些锁？行锁锁的是什么？
+    summary: |
+      - 按读写分：共享锁（S，select ... for share）之间不冲突，排他锁（X，select ... for update）和谁都冲突；update、delete 会自动加排他锁，普通 select 不加锁
+      - 按范围分：表级有表锁、元数据锁（改表结构时会和读写互相等）和意向锁（加行锁前先在表上做的标记，让加表锁的不用逐行检查），行级就是行锁
+      - 行锁锁的是索引上的记录，不是数据行本身；条件没走索引时，RR 下会锁住扫描过的所有记录和间隙，效果和锁全表差不多，但并不是表锁
+      - 行锁有三种：记录锁锁一条索引记录；间隙锁锁两条记录之间的空隙，只用来阻止别人插入；临键锁是两者合起来，锁住一条记录和它前面的间隙
+      - RR 默认加临键锁，用来防止幻读；用唯一索引等值查到一条记录时，只加记录锁；没查到，就只锁那个间隙
+      - RC 下一般没有间隙锁，只锁满足条件的记录，所以并发更高、死锁更少
+    sources:
+      - name: MySQL 8.4 参考手册 · InnoDB Locking
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-locking.html
+      - name: MySQL 8.4 参考手册 · Locks Set by Different SQL Statements in InnoDB
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-locks-set.html
+  - slug: mysql.deadlock
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.locks
+    type: TROUBLESHOOTING
+    title: MySQL 出现死锁怎么排查和避免？
+    summary: |
+      - 死锁是两个事务各自拿着一些行锁，又互相等对方的锁；典型例子是事务 1 先改 A 再改 B，事务 2 先改 B 再改 A
+      - 间隙锁也容易引起死锁：两个事务可以同时拿到同一个间隙的锁，然后都想往里面插入，就互相等住了
+      - InnoDB 默认会自动检测，发现后回滚改动行数较少的那个事务，报错 1213（Deadlock found），另一个继续执行；所以应用要能捕获这个错误并重试整个事务
+      - 排查：用 SHOW ENGINE INNODB STATUS 看最近一次死锁里两个事务各自执行的 SQL、持有的锁和等待的锁；打开 innodb_print_all_deadlocks，可以把每次死锁都记到错误日志
+      - 再对照代码还原两边的加锁顺序；正在发生的锁等待可以查 performance_schema.data_locks
+      - 避免：所有事务按同样的顺序改数据；事务尽量短；让条件走索引，少锁一些行；能接受时用 RC，减少间隙锁
+    sources:
+      - name: MySQL 8.4 参考手册 · How to Minimize and Handle Deadlocks
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html
+      - name: MySQL 8.4 参考手册 · Deadlock Detection
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlock-detection.html
+  - slug: mysql.optimistic-lock
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.locks
+    type: COMPARISON
+    title: 乐观锁和悲观锁有什么区别？在 MySQL 里怎么实现？
+    summary: |
+      - 悲观锁认为很可能有冲突，先加锁再操作，别人要等；乐观锁认为冲突很少，操作时不加锁，更新的那一刻再检查有没有被别人改过
+      - 悲观锁的实现：在事务里用 select ... for update 锁住这一行，改完提交后释放；条件要走索引，否则会锁住很多行
+      - 乐观锁的实现：表里加一个版本号，更新时写 set ..., version = version + 1 where id = ? and version = 读到的版本；影响行数是 0，说明被别人改过了，由应用重试或报错
+      - 扣库存可以不用版本号，直接写 set stock = stock - 1 where id = ? and stock > 0，既不会超卖，冲突时也不用重试
+      - 怎么选：读多写少、冲突少时用乐观锁，没有等待；冲突多时乐观锁会不断失败重试，不如用悲观锁
+      - 乐观锁不是数据库提供的一种锁，只是一种写法；update 执行时，InnoDB 仍然会对这一行加排他锁
+    sources:
+      - name: MySQL 8.4 参考手册 · Locking Reads
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html
+
+  # ---- 日志与 Buffer Pool ----
+  - slug: mysql.redo-and-binlog
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: mysql.logs
+    type: COMPARISON
+    title: redo log 和 binlog 有什么区别？为什么要两阶段提交？
+    summary: |
+      - 归属和用途：redo log 是 InnoDB 自己的，用来在宕机后恢复已提交的数据；binlog 是 Server 层的，所有引擎都有，用来做主从复制和按时间点恢复数据
+      - 内容：redo log 记的是数据页上做了什么修改；binlog 记的是逻辑上的变化，有三种格式：statement 记 SQL，row 记每一行改前改后的值（默认），mixed 是两者混用
+      - 写法：redo log 的总大小有上限，循环使用，数据页刷盘之后旧的部分就可以覆盖；binlog 一直追加，写满一个文件再换下一个
+      - 有了 redo log，提交时只要顺序写日志，不用立刻把分散的数据页写回磁盘，这就是先写日志（WAL）
+      - 两阶段提交：先写 redo log 并标记为 prepare，再写 binlog，最后把 redo log 标记为 commit。重启时看到 prepare 的事务，binlog 完整就提交，不完整就回滚
+      - 不这样做，在两份日志之间宕机，就会一份有、一份没有，主库恢复出来的数据和从库不一致；想让已提交的数据不丢，还要把 innodb_flush_log_at_trx_commit 和 sync_binlog 都设为 1（都是默认值）
+    sources:
+      - name: MySQL 8.4 参考手册 · Redo Log
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-redo-log.html
+      - name: MySQL 8.4 参考手册 · The Binary Log（两阶段提交和 sync_binlog）
+        url: https://dev.mysql.com/doc/refman/8.4/en/binary-log.html
+      - name: MySQL 8.4 参考手册 · Binary Logging Formats
+        url: https://dev.mysql.com/doc/refman/8.4/en/binary-log-formats.html
+  - slug: mysql.buffer-pool
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.logs
+    type: MECHANISM
+    title: Buffer Pool 有什么用？一条 UPDATE 是怎么写到磁盘的？
+    summary: |
+      - Buffer Pool 是 InnoDB 在内存里缓存数据页和索引页的区域，读写都先经过它，尽量不直接读写磁盘；默认 128MB，官方文档说专用的数据库服务器上常分配到物理内存的 80%
+      - 淘汰用改进的 LRU：链表分成新生代（约 5/8）和老年代（约 3/8），新读进来的页先放老年代的头部，停留超过 1 秒后再被访问才移到新生代，避免一次全表扫描把热点数据都挤出去
+      - UPDATE 第一步：要改的页不在 Buffer Pool 里，就先从磁盘读进来；给这一行加锁，把旧值写进 undo log
+      - 第二步：直接改内存里的页，它和磁盘上不一样了，叫脏页；同时把这次修改写进 redo log，提交时把 redo log 刷到磁盘，到这里事务就算完成
+      - 第三步：脏页由后台线程之后再分批写回磁盘；在这之前宕机也没关系，重启时用 redo log 恢复
+      - 写回磁盘时先写一份到双写缓冲（doublewrite）：一页 16KB，写到一半断电会损坏，有了完整的副本才能修复
+    sources:
+      - name: MySQL 8.4 参考手册 · Buffer Pool
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-buffer-pool.html
+      - name: MySQL 8.4 参考手册 · Making the Buffer Pool Scan Resistant
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-performance-midpoint_insertion.html
+      - name: MySQL 8.4 参考手册 · Doublewrite Buffer
+        url: https://dev.mysql.com/doc/refman/8.4/en/innodb-doublewrite-buffer.html
+
+  # ---- SQL 优化 ----
+  - slug: mysql.slow-sql
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: mysql.optimization
+    type: TROUBLESHOOTING
+    title: 一条 SQL 执行很慢，怎么排查和优化？
+    summary: |
+      - 先分清是偶尔慢还是一直慢：偶尔慢多半是在等锁、数据库当时负载高；一直慢才是 SQL 或索引的问题
+      - 找出慢 SQL：打开慢查询日志（默认关闭，阈值 long_query_time 默认 10 秒，一般调小），再用 mysqldumpslow 这类工具汇总
+      - 用 EXPLAIN 看执行计划：type 是访问方式，从好到差大致是 const、ref、range、index、ALL（全表扫描）；key 是实际用的索引，rows 是估计要扫描的行数
+      - 再看 Extra：Using index 是覆盖索引；Using filesort 是要额外排序，Using temporary 是用了临时表，这两个常常是优化点；8.0.18 起可以用 EXPLAIN ANALYZE 看实际的耗时和行数
+      - 改索引和 SQL：给条件和排序的列建合适的联合索引，改掉让索引失效的写法，只查需要的列，把一次处理很多数据的语句拆小
+      - 还不够再改结构：缓存热点数据、归档历史数据、读写分离，最后才考虑分库分表
+    sources:
+      - name: MySQL 8.4 参考手册 · EXPLAIN Output Format
+        url: https://dev.mysql.com/doc/refman/8.4/en/explain-output.html
+      - name: MySQL 8.4 参考手册 · The Slow Query Log
+        url: https://dev.mysql.com/doc/refman/8.4/en/slow-query-log.html
+      - name: 《高性能 MySQL》第 4 版 · 第 8 章 查询性能优化
+  - slug: mysql.deep-pagination
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.optimization
+    type: TROUBLESHOOTING
+    title: 深分页为什么慢？怎么优化？
+    summary: |
+      - limit 1000000, 10 不是直接跳到第 1000001 行，而是从头读出 1000010 行，再丢掉前面的 100 万行，翻得越深越慢
+      - 如果排序用的是二级索引，又要查索引以外的列，丢掉的那些行也要一一回表，或者干脆变成全表扫描加排序，就更慢
+      - 游标分页：记住上一页最后一条的 id，下一页写 where id > 上次的 id order by id limit 10，直接从这里开始读，多深都一样快；代价是只能一页页翻，不能跳页
+      - 排序的列可能重复时，游标要带上主键一起比较，否则会漏掉或重复显示几行
+      - 延迟关联：先在子查询里只用索引查出这一页的主键，再关联原表取整行，只回表 10 次；仍然要扫描前面的索引，但快很多，可以跳页
+      - 从产品上限制：只允许翻前若干页，或者引导用户加筛选条件；搜索引擎的结果页也是这样做的
+    sources:
+      - name: MySQL 8.4 参考手册 · LIMIT Query Optimization
+        url: https://dev.mysql.com/doc/refman/8.4/en/limit-optimization.html
+      - name: 《高性能 MySQL》第 4 版 · 第 8 章 查询性能优化
+  - slug: mysql.count
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.optimization
+    type: COMPARISON
+    title: count(*)、count(1) 和 count(字段) 有什么区别？
+    summary: |
+      - 含义不同：count(*) 和 count(1) 统计所有行；count(字段) 只统计这个字段不为 null 的行
+      - 性能：InnoDB 对 count(*) 和 count(1) 的处理完全一样，没有快慢之分，这是官方文档的说法；统计行数直接写 count(*)
+      - count(字段) 要取出字段判断是不是 null；字段没有索引时只能全表扫描，通常更慢
+      - InnoDB 会挑一个最小的索引来数，二级索引比聚簇索引小，所以有二级索引时更快
+      - InnoDB 不像 MyISAM 那样直接存着总行数：因为有 MVCC，同一时刻不同事务能看到的行数可能不一样，只能现数
+      - 大表频繁计数时：能接受估计值，就看 SHOW TABLE STATUS 或 EXPLAIN 里的行数；要准确，就单独用一张计数表，和业务数据在同一个事务里更新
+    sources:
+      - name: MySQL 8.4 参考手册 · Aggregate Function Descriptions（COUNT）
+        url: https://dev.mysql.com/doc/refman/8.4/en/aggregate-functions.html
+
+  # ---- 主从与分库分表 ----
+  - slug: mysql.replication
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.scaling
+    type: MECHANISM
+    title: 主从复制是怎么实现的？延迟怎么处理？
+    summary: |
+      - 过程：主库把修改写进 binlog；从库的 IO 线程连上主库，由主库的 dump 线程把 binlog 发过来，写进从库的中继日志（relay log）；从库的 SQL 线程再读中继日志，重放一遍
+      - 默认是异步复制：主库提交时不等从库，主库宕机可能丢掉还没传过去的数据；半同步复制至少等一个从库收到日志才返回，更安全，但提交会变慢
+      - 常见用途是读写分离：写走主库，读走从库，分担读的压力，从库还可以用来备份和接替主库
+      - 延迟的原因：主库上有大事务或改大表结构，从库要花同样长的时间重放；从库机器差或查询压力大；重放跟不上主库的并发写入
+      - 减少延迟：把大事务拆小；用并行复制，让多个线程一起重放（8.0.27 起默认 4 个）；给从库分担查询。半同步只保证日志传到，不能消除延迟
+      - 业务上的处理：写完马上要读到的请求直接查主库，其他能接受短暂旧数据的才查从库
+    sources:
+      - name: MySQL 8.4 参考手册 · Replication Threads
+        url: https://dev.mysql.com/doc/refman/8.4/en/replication-threads.html
+      - name: MySQL 8.4 参考手册 · Semisynchronous Replication
+        url: https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html
+      - name: MySQL 8.4 参考手册 · Replica Server Options and Variables（replica_parallel_workers）
+        url: https://dev.mysql.com/doc/refman/8.4/en/replication-options-replica.html
+  - slug: mysql.sharding
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: mysql.scaling
+    type: MECHANISM
+    title: 什么时候需要分库分表？怎么拆？会带来什么问题？
+    summary: |
+      - 先用简单的办法：优化 SQL 和索引、加缓存、读写分离、归档历史数据；单机的写入、存储或连接数确实撑不住了，再分库分表，因为它会让系统复杂很多
+      - 分库解决的是单台机器的写入压力和连接数，分表解决的是单张表太大，查询和维护都慢
+      - 垂直拆分按业务或字段拆：不同业务的表放到不同的库，或者把大字段、不常用的字段拆到另一张表；水平拆分把同一张表的行分散到多张结构相同的表
+      - 分片键选查询里最常带的字段，如用户 id，让大多数查询只落到一个分片；按范围分片扩容方便，但新数据集中在一片，按哈希分片均匀，但扩容时要迁移数据
+      - 带来的问题：跨库的事务和关联查询很难做；不带分片键的查询、排序、分页要查所有分片再合并；自增主键会重复，要用雪花算法这类全局 id
+      - 一般用中间件屏蔽这些细节，如 ShardingSphere；提前多分一些表、分片数用 2 的幂，可以减少以后扩容时的迁移
+    sources:
+      - name: ShardingSphere 官方文档 · 数据分片
+        url: https://shardingsphere.apache.org/document/current/cn/features/sharding/
+      - name: 《高性能 MySQL》第 4 版 · 第 11 章 扩展 MySQL
