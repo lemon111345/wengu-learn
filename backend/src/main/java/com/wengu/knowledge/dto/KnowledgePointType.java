@@ -18,7 +18,7 @@ public enum KnowledgePointType {
     ENUMERATION("列举"),
     /** 排查实战：情景模拟，考察步骤和工具。 */
     TROUBLESHOOTING("排查实战"),
-    /** 系统设计：综合多个知识点；M1 只标记、不进入每日计划。 */
+    /** 系统设计：综合多个知识点，没有唯一答案，学习时追问取舍和出问题时的情况（决策 063）。 */
     SYSTEM_DESIGN("系统设计"),
     /** 个人经历：必须结合用户源码追问。 */
     EXPERIENCE("个人经历");
@@ -35,10 +35,10 @@ public enum KnowledgePointType {
 
     /**
      * 这个类型本身是否参与调度（进入每日计划）。不参与的类型不初始化 card_state，由 knowledge 在创建知识点时判断（决策 007）：
-     * SYSTEM_DESIGN 的学法在 M3 定；EXPERIENCE 要结合用户源码追问，带源码的另外算，见 {@link #isScheduled(boolean)}。
+     * 只剩 EXPERIENCE：要结合用户源码追问，带源码的另外算，见 {@link #isScheduled(boolean)}。SYSTEM_DESIGN 从决策 063 起参与。
      */
     public boolean isScheduled() {
-        return this != SYSTEM_DESIGN && this != EXPERIENCE;
+        return this != EXPERIENCE;
     }
 
     /**

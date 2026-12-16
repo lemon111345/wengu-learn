@@ -12,19 +12,21 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 迁移 V18（决策 051）：给已经确认的带源码个人经历题补上调度状态。Flyway 在空库上已经跑过一次，
- * 这里先造数据，再把同一份 SQL 执行一遍，看补得对不对。
+ * 给已经确认的知识点补上调度状态的两次迁移：V18 带源码的个人经历题（决策 051）、V25 系统设计题（决策 063）。
+ * Flyway 在空库上已经跑过一次，这里先造数据，再把同一份 SQL 执行一遍，看补得对不对。
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
-class ScheduleCodeExperienceMigrationTest {
+class ScheduleMigrationTest {
 
-    private static final String MIGRATION = "db/migration/V18__schedule_code_experience.sql";
+    private static final String CODE_EXPERIENCE = "db/migration/V18__schedule_code_experience.sql";
+    private static final String SYSTEM_DESIGN = "db/migration/V25__schedule_system_design.sql";
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -50,6 +52,24 @@ class ScheduleCodeExperienceMigrationTest {
                 + " VALUES (?, 1, 1, '[]', '[]', '[]')", kpId);
     }
 
+    private void run(String migration) throws IOException {
+        jdbc.execute(new ClassPathResource(migration).getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private void reviewedCard(long kpId) {
+        jdbc.update("INSERT INTO card_state (kp_id, user_id, state, step, due) VALUES (?, 1, 'REVIEW', NULL, NOW(3))", kpId);
+    }
+
+    /** 和确认时新建的卡一样：学习中、第 0 步、没有复习过 */
+    private void assertNewCard(long kpId) {
+        CardState added = cardStateMapper.selectById(kpId);
+        assertThat(added.getUserId()).isEqualTo(1L);
+        assertThat(added.getState()).isEqualTo(State.LEARNING);
+        assertThat(added.getStep()).isZero();
+        assertThat(added.getStability()).isNull();
+        assertThat(added.getLastReview()).isNull();
+    }
+
     @Test
     void 只给没有调度状态的带源码个人经历题补新卡() throws Exception {
         long withCode = kp("EXPERIENCE");
@@ -57,19 +77,28 @@ class ScheduleCodeExperienceMigrationTest {
         long plain = kp("EXPERIENCE");
         long alreadyHasCard = kp("EXPERIENCE");
         code(alreadyHasCard);
-        jdbc.update("INSERT INTO card_state (kp_id, user_id, state, step, due) VALUES (?, 1, 'REVIEW', NULL, NOW(3))",
-                alreadyHasCard);
+        reviewedCard(alreadyHasCard);
 
-        jdbc.execute(new ClassPathResource(MIGRATION).getContentAsString(StandardCharsets.UTF_8));
+        run(CODE_EXPERIENCE);
 
-        CardState added = cardStateMapper.selectById(withCode);
-        assertThat(added.getUserId()).isEqualTo(1L);
-        assertThat(added.getState()).isEqualTo(State.LEARNING);
-        assertThat(added.getStep()).isZero();
-        assertThat(added.getStability()).isNull();
-        assertThat(added.getLastReview()).isNull();
+        assertNewCard(withCode);
         assertThat(cardStateMapper.selectById(plain)).isNull();
         // 已有的不动
+        assertThat(cardStateMapper.selectById(alreadyHasCard).getState()).isEqualTo(State.REVIEW);
+    }
+
+    @Test
+    void 只给没有调度状态的系统设计题补新卡() throws Exception {
+        long design = kp("SYSTEM_DESIGN");
+        long experience = kp("EXPERIENCE");
+        // 学过以后才改成系统设计的：改类型时保留了进度（决策 029），不能重置
+        long alreadyHasCard = kp("SYSTEM_DESIGN");
+        reviewedCard(alreadyHasCard);
+
+        run(SYSTEM_DESIGN);
+
+        assertNewCard(design);
+        assertThat(cardStateMapper.selectById(experience)).isNull();
         assertThat(cardStateMapper.selectById(alreadyHasCard).getState()).isEqualTo(State.REVIEW);
     }
 }

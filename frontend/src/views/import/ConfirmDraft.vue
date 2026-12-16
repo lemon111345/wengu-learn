@@ -16,12 +16,9 @@ import { summaryLines } from './codeFiles'
 const props = defineProps<{ draft: DraftView }>()
 const router = useRouter()
 
-/** 只收录、暂时不能学的类型（决策 007）；带源码的个人经历题可以学（决策 051），用 unscheduled() 判断 */
-const UNSCHEDULED: KnowledgePointType[] = ['SYSTEM_DESIGN', 'EXPERIENCE']
-
-/** 这一条确认后是否只收录：源码条目都是带源码的个人经历题，能学 */
+/** 这一条确认后是否只收录：只有没有源码的个人经历题暂时不能学，源码条目带源码，能学（决策 051、063） */
 function unscheduled(item: DraftItemView) {
-  return UNSCHEDULED.includes(item.type) && !item.evidence
+  return item.type === 'EXPERIENCE' && !item.evidence
 }
 
 const confirmed = computed(() => props.draft.status === 'CONFIRMED')
@@ -164,7 +161,7 @@ useShortcut('Mod+Enter', () => void confirm())
         </p>
         <ul v-if="typeCounts.length > 0" class="types">
           <li v-for="[type, n] in typeCounts" :key="type">
-            <span>{{ typeLabels[type] }}{{ UNSCHEDULED.includes(type) && !code ? '（暂不支持）' : '' }}</span>
+            <span>{{ typeLabels[type] }}{{ type === 'EXPERIENCE' && !code ? '（暂不支持）' : '' }}</span>
             <span>{{ n }}</span>
           </li>
         </ul>

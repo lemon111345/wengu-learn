@@ -285,6 +285,55 @@ class ChatServiceTest {
     }
 
     @Test
+    void 老师第一条误带的完整作答标记不算() {
+        modelReplies("现在量变成原来的十倍，怎么调整？\n【完整作答】");
+
+        List<ServerSentEvent<Object>> events = collect(chatService.reply(USER_ID, sessionId));
+
+        assertThat(text(events)).doesNotContain("【");
+        assertThat(done(events).marker()).isNull();
+        assertThat(sessionService.get(USER_ID, sessionId).messages().getLast().marker()).isNull();
+        // 之后发给模型的历史里也没有，免得它以为已经要求过完整作答
+        modelReplies("继续");
+        collect(chatService.send(USER_ID, sessionId, new SendMessageRequest("加缓存")));
+        assertThat(lastHistory().get(1)).isEqualTo(ChatTurn.assistant("现在量变成原来的十倍，怎么调整？"));
+    }
+
+    @Test
+    void 设计题用设计题的prompt_第一次学最多回答5次_复习最多3次() {
+        long kpId = sessionMapper.selectById(sessionId).getKpId();
+        jdbc.update("UPDATE knowledge_point SET type = 'SYSTEM_DESIGN' WHERE id = ?", kpId);
+        cardStateMapper.delete(null);
+        reviewLogMapper.delete(null);
+        suggestionMapper.delete(null);
+        reviewService.initCards(USER_ID, List.of(kpId));
+
+        assertAnswerLimit(sessionId, 5);
+        assertThat(lastSystemPrompt()).isEqualTo(StudyStyle.DESIGN.system());
+        assertThat(lastHistory().getFirst().content()).contains("类型：SYSTEM_DESIGN（系统设计）")
+                .doesNotContain("这是复习");
+
+        ratingService.rate(USER_ID, sessionId, new RateRequest(Rating.HARD));
+        long reviewId = sessionService.start(USER_ID, new StartSessionRequest(kpId)).id();
+        assertAnswerLimit(reviewId, 3);
+        assertThat(lastSystemPrompt()).isEqualTo(StudyStyle.DESIGN.system());
+        assertThat(lastHistory().getFirst().content()).contains("这是复习");
+    }
+
+    /** 倒数第二次回答后提示要求完整作答，最后一次提示收尾并结束会话，之前都不附提示 */
+    private void assertAnswerLimit(long id, int max) {
+        modelReplies("继续");
+        collect(chatService.reply(USER_ID, id));
+        for (int i = 1; i <= max; i++) {
+            List<ServerSentEvent<Object>> events = collect(chatService.send(USER_ID, id, new SendMessageRequest("回答 " + i)));
+            String note = i == max ? "\n\n" + LearningChatPrompt.MAX_ANSWERS_NOTE
+                    : i == max - 1 ? "\n\n" + LearningChatPrompt.RESTATE_NOTE : "";
+            assertThat(lastHistory().getLast().content()).isEqualTo("回答 " + i + note);
+            assertThat(done(events).ended()).isEqualTo(i == max);
+        }
+    }
+
+    @Test
     void 标记不推给前端而是记在消息上() {
         modelReplies("开场");
         collect(chatService.reply(USER_ID, sessionId));

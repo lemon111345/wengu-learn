@@ -157,13 +157,22 @@ class StudySessionServiceTest {
 
     @Test
     void 只收录的类型和其他用户的知识点不能学习() {
-        long design = kp(USER_ID, "如何设计一个秒杀系统？", KnowledgePointType.SYSTEM_DESIGN);
+        long recordOnly = kp(USER_ID, "你在项目中是怎么使用缓存的？", KnowledgePointType.EXPERIENCE);
         long others = kp(2, "其他用户的？", KnowledgePointType.CONCEPT);
 
-        assertError(() -> sessionService.start(USER_ID, new StartSessionRequest(design)), ErrorCode.BAD_REQUEST);
+        assertError(() -> sessionService.start(USER_ID, new StartSessionRequest(recordOnly)), ErrorCode.BAD_REQUEST);
         assertError(() -> sessionService.start(USER_ID, new StartSessionRequest(others)), ErrorCode.NOT_FOUND);
         assertError(() -> sessionService.start(USER_ID, new StartSessionRequest(null)), ErrorCode.BAD_REQUEST);
         assertThat(sessionMapper.selectCount(null)).isZero();
+    }
+
+    @Test
+    void 系统设计题可以学_用设计题的prompt版本() {
+        long design = kp(USER_ID, "如何设计一个秒杀系统？", KnowledgePointType.SYSTEM_DESIGN);
+
+        SessionView session = sessionService.start(USER_ID, new StartSessionRequest(design));
+
+        assertThat(sessionMapper.selectById(session.id()).getPromptVersion()).isEqualTo("design-v1");
     }
 
     @Test

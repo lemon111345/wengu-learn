@@ -218,7 +218,7 @@ class TemplateAdoptionServiceTest {
         knowledgePointService.suspend(userId, List.of(suspended));
         long deleted = redisKp("删掉的");
         knowledgePointService.delete(userId, List.of(deleted));
-        kp("设计一个秒杀缓存", KnowledgePointType.SYSTEM_DESIGN, SKILL);
+        kp("你在项目中是怎么使用缓存的？", KnowledgePointType.EXPERIENCE, SKILL);
         kp("B+ 树", KnowledgePointType.CONCEPT, "mysql");
 
         judged(SKILL);

@@ -81,10 +81,10 @@ class KnowledgePointServiceTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    /** 按顺序建好的三个知识点：原理机制、原子概念、系统设计（只收录） */
+    /** 按顺序建好的三个知识点：原理机制、原子概念、没有源码的个人经历（只收录） */
     private long mechanism;
     private long concept;
-    private long systemDesign;
+    private long recordOnly;
 
     @BeforeEach
     void setUp() {
@@ -96,10 +96,10 @@ class KnowledgePointServiceTest {
         List<Long> ids = service.create(USER_ID, SOURCE_ID, List.of(
                 new KnowledgePointService.NewKnowledgePoint(KnowledgePointType.MECHANISM, "HashMap 是怎么扩容的？", "要点一", null),
                 new KnowledgePointService.NewKnowledgePoint(KnowledgePointType.CONCEPT, "什么是 volatile？", "要点二", null),
-                new KnowledgePointService.NewKnowledgePoint(KnowledgePointType.SYSTEM_DESIGN, "如何设计秒杀？", "要点三", null)));
+                new KnowledgePointService.NewKnowledgePoint(KnowledgePointType.EXPERIENCE, "你在项目中是怎么使用缓存的？", "要点三", null)));
         mechanism = ids.get(0);
         concept = ids.get(1);
-        systemDesign = ids.get(2);
+        recordOnly = ids.get(2);
     }
 
     private List<KpRevision> revisions(long kpId) {
@@ -121,7 +121,7 @@ class KnowledgePointServiceTest {
         markDeleted(concept);
 
         assertThat(service.listTitles(USER_ID)).extracting(DedupContext.Existing::id)
-                .containsExactly(mechanism, systemDesign);
+                .containsExactly(mechanism, recordOnly);
     }
 
     @Test
@@ -148,9 +148,9 @@ class KnowledgePointServiceTest {
                 .set(KnowledgePoint::getSkillSlug, "removed-skill")
                 .set(KnowledgePoint::getSkillSource, SkillSource.AI));
 
-        assertThat(service.skillPriorities(USER_ID, List.of(mechanism, concept, systemDesign, others)))
+        assertThat(service.skillPriorities(USER_ID, List.of(mechanism, concept, recordOnly, others)))
                 .containsOnly(entry(mechanism, SkillPriority.REQUIRED), entry(concept, SkillPriority.OTHER),
-                        entry(systemDesign, SkillPriority.OTHER));
+                        entry(recordOnly, SkillPriority.OTHER));
         assertThat(service.skillPriorities(USER_ID, List.of())).isEmpty();
     }
 
@@ -190,7 +190,7 @@ class KnowledgePointServiceTest {
 
     @Test
     void 新知识点的排序接在删除的之后() {
-        markDeleted(systemDesign);
+        markDeleted(recordOnly);
 
         long added = service.create(USER_ID, null, List.of(new KnowledgePointService.NewKnowledgePoint(
                 KnowledgePointType.CONCEPT, "什么是 CAS？", "要点四", null))).getFirst();
@@ -401,15 +401,15 @@ class KnowledgePointServiceTest {
 
     @Test
     void 只收录的改成能学的类型后作为新知识进每日计划() {
-        assertThat(cardStateMapper.selectById(systemDesign)).isNull();
+        assertThat(cardStateMapper.selectById(recordOnly)).isNull();
 
-        service.update(USER_ID, systemDesign, new UpdateKnowledgePointRequest(null, KnowledgePointType.MECHANISM, null));
+        service.update(USER_ID, recordOnly, new UpdateKnowledgePointRequest(null, KnowledgePointType.MECHANISM, null));
 
-        CardState card = cardStateMapper.selectById(systemDesign);
+        CardState card = cardStateMapper.selectById(recordOnly);
         assertThat(card.getLastReview()).isNull();
         assertThat(card.getUserId()).isEqualTo(USER_ID);
-        assertThat(service.activeInOrder(USER_ID, List.of(systemDesign)))
-                .extracting(KnowledgePointSummary::id).containsExactly(systemDesign);
+        assertThat(service.activeInOrder(USER_ID, List.of(recordOnly)))
+                .extracting(KnowledgePointSummary::id).containsExactly(recordOnly);
     }
     @Test
     void 暂停后不进每日计划_恢复后回来_进度不动() {
@@ -476,20 +476,20 @@ class KnowledgePointServiceTest {
 
     @Test
     void 批量中有一个不符合时整批不执行() {
-        markDeleted(systemDesign);
+        markDeleted(recordOnly);
 
         // 已删除的、别人的、不存在的
-        assertErrorCode(() -> service.suspend(USER_ID, List.of(concept, systemDesign)), ErrorCode.NOT_FOUND);
-        assertErrorCode(() -> service.markKnown(USER_ID, List.of(concept, systemDesign)), ErrorCode.NOT_FOUND);
+        assertErrorCode(() -> service.suspend(USER_ID, List.of(concept, recordOnly)), ErrorCode.NOT_FOUND);
+        assertErrorCode(() -> service.markKnown(USER_ID, List.of(concept, recordOnly)), ErrorCode.NOT_FOUND);
         assertErrorCode(() -> service.markKnown(USER_ID + 1, List.of(concept)), ErrorCode.NOT_FOUND);
         assertErrorCode(() -> service.delete(USER_ID + 1, List.of(concept)), ErrorCode.NOT_FOUND);
         assertErrorCode(() -> service.delete(USER_ID, List.of(concept, 999_999L)), ErrorCode.NOT_FOUND);
         // 没删除的不能撤销
-        assertErrorCode(() -> service.restore(USER_ID, List.of(systemDesign, concept)), ErrorCode.NOT_FOUND);
+        assertErrorCode(() -> service.restore(USER_ID, List.of(recordOnly, concept)), ErrorCode.NOT_FOUND);
 
         assertThat(knowledgePointMapper.selectById(concept).getStatus()).isEqualTo(KnowledgePointStatus.ACTIVE);
         assertThat(knowledgePointMapper.selectById(concept).getDeletedAt()).isNull();
-        assertThat(knowledgePointMapper.selectById(systemDesign).getDeletedAt()).isNotNull();
+        assertThat(knowledgePointMapper.selectById(recordOnly).getDeletedAt()).isNotNull();
     }
 
     @Test
@@ -507,15 +507,15 @@ class KnowledgePointServiceTest {
     @Test
     void 合并后来源并到主知识点_被合并的删除并记下去向() {
         kpSourceMapper.insert(KpSource.of(concept, 901L, USER_ID));
-        kpSourceMapper.insert(KpSource.of(systemDesign, 901L, USER_ID));
-        kpSourceMapper.insert(KpSource.of(systemDesign, 902L, USER_ID));
+        kpSourceMapper.insert(KpSource.of(recordOnly, 901L, USER_ID));
+        kpSourceMapper.insert(KpSource.of(recordOnly, 902L, USER_ID));
         KnowledgePoint before = knowledgePointMapper.selectById(mechanism);
 
-        service.merge(USER_ID, mechanism, List.of(concept, systemDesign));
+        service.merge(USER_ID, mechanism, List.of(concept, recordOnly));
 
         // 三个本来都来自 900；901 两个都有，只关联一次
         assertThat(sourcesOf(mechanism)).containsExactly(SOURCE_ID, 901L, 902L);
-        for (long id : List.of(concept, systemDesign)) {
+        for (long id : List.of(concept, recordOnly)) {
             KnowledgePoint kp = knowledgePointMapper.selectById(id);
             assertThat(kp.getDeletedAt()).isNotNull();
             assertThat(kp.getMergedInto()).isEqualTo(mechanism);
@@ -552,10 +552,10 @@ class KnowledgePointServiceTest {
     void 再次合并时之前并进来的改指向新的主知识点() {
         service.merge(USER_ID, mechanism, List.of(concept));
 
-        service.merge(USER_ID, systemDesign, List.of(mechanism));
+        service.merge(USER_ID, recordOnly, List.of(mechanism));
 
-        assertThat(knowledgePointMapper.selectById(concept).getMergedInto()).isEqualTo(systemDesign);
-        assertThat(knowledgePointMapper.selectById(mechanism).getMergedInto()).isEqualTo(systemDesign);
+        assertThat(knowledgePointMapper.selectById(concept).getMergedInto()).isEqualTo(recordOnly);
+        assertThat(knowledgePointMapper.selectById(mechanism).getMergedInto()).isEqualTo(recordOnly);
     }
 
     @Test
@@ -564,9 +564,9 @@ class KnowledgePointServiceTest {
         assertErrorCode(() -> service.merge(USER_ID, mechanism, List.of()), ErrorCode.BAD_REQUEST);
         assertErrorCode(() -> service.merge(USER_ID, mechanism, List.of(concept, mechanism)), ErrorCode.BAD_REQUEST);
         assertErrorCode(() -> service.merge(USER_ID + 1, mechanism, List.of(concept)), ErrorCode.NOT_FOUND);
-        markDeleted(systemDesign);
-        assertErrorCode(() -> service.merge(USER_ID, systemDesign, List.of(concept)), ErrorCode.NOT_FOUND);
-        assertErrorCode(() -> service.merge(USER_ID, mechanism, List.of(concept, systemDesign)), ErrorCode.NOT_FOUND);
+        markDeleted(recordOnly);
+        assertErrorCode(() -> service.merge(USER_ID, recordOnly, List.of(concept)), ErrorCode.NOT_FOUND);
+        assertErrorCode(() -> service.merge(USER_ID, mechanism, List.of(concept, recordOnly)), ErrorCode.NOT_FOUND);
 
         assertThat(knowledgePointMapper.selectById(concept).getDeletedAt()).isNull();
         assertThat(sourcesOf(mechanism)).containsExactly(SOURCE_ID);

@@ -56,22 +56,22 @@ class MasteryTest {
         // 没有“下次复习”：标了已会就不再复习
         assertThat(Mastery.KNOWN.isLearned()).isFalse();
         // 只收录的类型本来就不参与计划，标不标都显示只收录
-        assertThat(Mastery.of(KnowledgePointType.SYSTEM_DESIGN.isScheduled(false), KNOWN, null)).isEqualTo(Mastery.RECORD_ONLY);
+        assertThat(Mastery.of(KnowledgePointType.EXPERIENCE.isScheduled(false), KNOWN, null)).isEqualTo(Mastery.RECORD_ONLY);
     }
 
     @Test
     void 只收录的类型优先于暂停_改过来时保留的调度状态也不看() {
-        assertThat(Mastery.of(KnowledgePointType.SYSTEM_DESIGN.isScheduled(false), ACTIVE, null)).isEqualTo(Mastery.RECORD_ONLY);
+        assertThat(Mastery.of(KnowledgePointType.EXPERIENCE.isScheduled(false), ACTIVE, null)).isEqualTo(Mastery.RECORD_ONLY);
         assertThat(Mastery.of(KnowledgePointType.EXPERIENCE.isScheduled(false), SUSPENDED, null)).isEqualTo(Mastery.RECORD_ONLY);
-        assertThat(Mastery.of(KnowledgePointType.SYSTEM_DESIGN.isScheduled(false), ACTIVE, reviewed(30))).isEqualTo(Mastery.RECORD_ONLY);
+        assertThat(Mastery.of(KnowledgePointType.EXPERIENCE.isScheduled(false), ACTIVE, reviewed(30))).isEqualTo(Mastery.RECORD_ONLY);
     }
 
     @Test
     void 带源码的个人经历题参与调度_题库来的仍然只收录() {
         assertThat(KnowledgePointType.EXPERIENCE.isScheduled(true)).isTrue();
         assertThat(KnowledgePointType.EXPERIENCE.isScheduled(false)).isFalse();
-        // 系统设计带不带源码都不参与调度
-        assertThat(KnowledgePointType.SYSTEM_DESIGN.isScheduled(true)).isFalse();
+        // 系统设计从决策 063 起参与调度
+        assertThat(KnowledgePointType.SYSTEM_DESIGN.isScheduled(false)).isTrue();
         assertThat(Mastery.of(KnowledgePointType.EXPERIENCE.isScheduled(true), ACTIVE, null)).isEqualTo(Mastery.NEW);
     }
 

@@ -242,18 +242,18 @@ class DraftConfirmTest {
     }
 
     @Test
-    void SYSTEM_DESIGN和EXPERIENCE不初始化调度状态() {
+    void 没有源码的EXPERIENCE不初始化调度状态() {
         DraftView draft = readyDraft(result(List.of(), FIVE_TYPES));
 
         DraftView confirmed = draftService.confirm(USER_ID, draft.id(), null);
 
         List<KnowledgePoint> kps = created(confirmed);
         List<Long> scheduled = kps.stream()
-                .filter(kp -> kp.getType() != KnowledgePointType.SYSTEM_DESIGN && kp.getType() != KnowledgePointType.EXPERIENCE)
+                .filter(kp -> kp.getType() != KnowledgePointType.EXPERIENCE)
                 .map(KnowledgePoint::getId)
                 .toList();
         List<CardState> cards = cardStateMapper.selectList(null);
-        assertThat(scheduled).hasSize(3);
+        assertThat(scheduled).hasSize(4);
         assertThat(cards).extracting(CardState::getKpId).containsExactlyInAnyOrderElementsOf(scheduled);
         assertThat(cards).allSatisfy(card -> {
             assertThat(card.getState()).isEqualTo(State.LEARNING);

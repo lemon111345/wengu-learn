@@ -24,7 +24,7 @@ export function nextReviewText(item: Pick<LibraryItem, 'mastery' | 'nextReview'>
     case 'SUSPENDED':
       return { text: '已暂停', warn: false }
     default:
-      // 只收录：M1 中这两类暂时不能学（ui.md 第 8 节）
+      // 只收录：没有源码的个人经历题暂时不能学（ui.md 第 8 节）
       return { text: '以后支持', warn: false }
   }
 }

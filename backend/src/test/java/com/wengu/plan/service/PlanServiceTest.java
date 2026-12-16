@@ -557,7 +557,7 @@ class PlanServiceTest {
     void 知识点总数从零开始且只收录的也算() {
         assertThat(planService.today(1).knowledgePointCount()).isZero();
 
-        // 只有不参与调度的知识点（如系统设计，没有 card_state）：计划为空，但不是空状态
+        // 只有不参与调度的知识点（如没有源码的个人经历，没有 card_state）：计划为空，但不是空状态
         kp(1, "只收录的", 1, KnowledgePointStatus.ACTIVE);
         TodayPlan plan = planService.today(1);
         assertThat(plan.reviews()).isEmpty();
@@ -710,8 +710,8 @@ class PlanServiceTest {
         delete(reviewedKp("被合并的复习", 7, NOW), normalReview.getId());
         delete(reviewedKp("被合并的明天到期", 8, DAY_END), normalNew.getId());
         changeType(reviewedKp("改成个人经历的复习", 9, NOW), KnowledgePointType.EXPERIENCE);
-        changeType(newKp("改成系统设计的新知识", 10), KnowledgePointType.SYSTEM_DESIGN);
-        changeType(reviewedKp("改成系统设计的明天到期", 11, DAY_END), KnowledgePointType.SYSTEM_DESIGN);
+        changeType(newKp("改成个人经历的新知识", 10), KnowledgePointType.EXPERIENCE);
+        changeType(reviewedKp("改成个人经历的明天到期", 11, DAY_END), KnowledgePointType.EXPERIENCE);
 
         TodayPlan plan = planService.today(1);
 
@@ -1037,8 +1037,8 @@ class PlanServiceTest {
         List<KnowledgePoint> kps = fiveNew();
         KnowledgePoint learned = reviewedKp("学过的", 20, NOW.plus(Duration.ofDays(5)));
         KnowledgePoint suspended = newKp(1, "暂停的", 21, KnowledgePointStatus.SUSPENDED);
-        KnowledgePoint recordOnly = newKp("改成系统设计的", 22);
-        recordOnly.setType(KnowledgePointType.SYSTEM_DESIGN);
+        KnowledgePoint recordOnly = newKp("改成个人经历的", 22);
+        recordOnly.setType(KnowledgePointType.EXPERIENCE);
         knowledgePointMapper.updateById(recordOnly);
         KnowledgePoint deleted = newKp("删除的", 23);
         deleted.setDeletedAt(NOW);

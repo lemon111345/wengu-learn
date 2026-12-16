@@ -291,7 +291,7 @@ public class TemplateAdoptionService {
 
     /**
      * 可以关联官方题的知识点：没删除、没关联过、参与调度。暂停和已会的也算，用户确实有这道题；
-     * 只收录的（系统设计、个人经历）不算：它们不进每日计划，关联上之后这道核心题就永远学不到了。
+     * 只收录的（个人经历）不算：它们不进每日计划，关联上之后这道核心题就永远学不到了。
      */
     private static LambdaQueryWrapper<KnowledgePoint> linkable(long userId) {
         return new LambdaQueryWrapper<KnowledgePoint>()

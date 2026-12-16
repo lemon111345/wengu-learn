@@ -66,8 +66,6 @@ public class ChatService {
     private final UserSettingsService settingsService;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
-    private final String studyPrompt = LearningChatPrompt.system();
-    private final String codeStudyPrompt = CodeChatPrompt.system();
     private final String followUpPrompt = FollowUpPrompt.system();
 
     public ChatService(StudySessionService sessions, StudySessionMapper sessionMapper, MessageMapper messageMapper,
@@ -127,14 +125,15 @@ public class ChatService {
         requireStudentTurn(session, messages);
         int answers = (int) messages.stream().filter(m -> m.getRole() == MessageRole.USER).count() + 1;
         String note = session.getType() == SessionType.FOLLOW_UP ? FollowUpPrompt.turnNote(answers)
-                : LearningChatPrompt.turnNote(answers, maxStudyAnswers(
-                knowledgePointService.studyMaterial(session.getUserId(), session.getKpId())));
+                : LearningChatPrompt.turnNote(answers, maxStudyAnswers(session));
         return answer(session, messages, content, note);
     }
 
-    /** 学习对话的回答上限：普通知识点是面试版的 4 次（#149），源码知识点保留 8 次 */
-    private static int maxStudyAnswers(StudyMaterial material) {
-        return material.code() != null ? CodeChatPrompt.MAX_ANSWERS : LearningChatPrompt.MAX_ANSWERS;
+    /** 学习对话的回答上限，各种学法不同，设计题的复习还比第一次学少（决策 063） */
+    private int maxStudyAnswers(StudySession session) {
+        StudyMaterial material = knowledgePointService.studyMaterial(session.getUserId(), session.getKpId());
+        boolean review = !ratings(session).isEmpty();
+        return StudyStyle.of(material).maxAnswers(review);
     }
 
     /**
@@ -227,14 +226,13 @@ public class ChatService {
         StudyMaterial material = knowledgePointService.studyMaterial(session.getUserId(), session.getKpId());
         String teacherName = settingsService.get(session.getUserId()).teacherName();
         return switch (session.getType()) {
-            // 源码知识点（#90）换成源码的 prompt 和第一条消息，回答上限也不同（#149）
-            case STUDY -> material.code() != null
-                    ? new Rules(LearningChatPrompt.withTeacherName(codeStudyPrompt, teacherName),
-                    CodeChatPrompt.history(material, review(session), messages),
-                    LearningChatPrompt.TEMPERATURE, maxStudyAnswers(material), true)
-                    : new Rules(LearningChatPrompt.withTeacherName(studyPrompt, teacherName),
-                    LearningChatPrompt.history(material, review(session), messages),
-                    LearningChatPrompt.TEMPERATURE, maxStudyAnswers(material), true);
+            case STUDY -> {
+                StudyStyle style = StudyStyle.of(material);
+                LearningChatPrompt.Review review = review(session);
+                yield new Rules(LearningChatPrompt.withTeacherName(style.system(), teacherName),
+                        style.history(material, review, messages),
+                        LearningChatPrompt.TEMPERATURE, style.maxAnswers(review != null), true);
+            }
             case FOLLOW_UP -> new Rules(LearningChatPrompt.withTeacherName(followUpPrompt, teacherName),
                     FollowUpPrompt.history(material, sessions.messages(session.getParentSessionId()), messages),
                     FollowUpPrompt.TEMPERATURE, FollowUpPrompt.MAX_QUESTIONS, false);
@@ -250,7 +248,7 @@ public class ChatService {
      * 每一轮都重新算，不存库：只看这次之前的会话，算出来的结果不会变。
      */
     private LearningChatPrompt.Review review(StudySession session) {
-        List<ReviewRecord> ratings = reviewService.reviewsOf(session.getUserId(), List.of(session.getKpId()));
+        List<ReviewRecord> ratings = ratings(session);
         if (ratings.isEmpty()) {
             return null;
         }
@@ -264,6 +262,11 @@ public class ChatService {
         List<String> weakPoints = earlier.isEmpty() ? List.of() : suggestions.weakPoints(earlier.getFirst().getId());
         return new LearningChatPrompt.Review(ratings.size(), ratings.getFirst().rating(),
                 LearningChatPrompt.askedQuestions(teacherReplies), weakPoints);
+    }
+
+    /** 这个知识点以前的评分，空的就是第一次学习 */
+    private List<ReviewRecord> ratings(StudySession session) {
+        return reviewService.reviewsOf(session.getUserId(), List.of(session.getKpId()));
     }
 
     /** 调用模型生成回复：推给前端的是去掉标记的文字，生成完存库并推送 done；出错推送 error。 */
@@ -303,7 +306,8 @@ public class ChatService {
      */
     private Saved saveReply(StudySession session, MarkerFilter filter, Rules rules, int answers) {
         String content = filter.content();
-        Marker marker = filter.marker();
+        // 老师的第一条不可能是要求完整作答，误带了标记就不认，否则页面一上来就进入完整作答（决策 063）
+        Marker marker = answers == 0 && filter.marker() == Marker.RESTATE ? null : filter.marker();
         if (content.isEmpty()) {
             throw new LlmException(ErrorCode.LLM_EMPTY_RESPONSE);
         }

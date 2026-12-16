@@ -26,7 +26,7 @@ public enum Mastery {
     KNOWN,
     /** 暂停复习 */
     SUSPENDED,
-    /** 只收录：不参与调度的类型（M1 的系统设计、个人经历，ui.md 第 8 节） */
+    /** 只收录：不参与调度的，即没有源码的个人经历题（ui.md 第 8 节） */
     RECORD_ONLY;
 
     /** 牢固的下限（天） */

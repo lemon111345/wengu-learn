@@ -261,6 +261,24 @@ class RatingSuggestionServiceTest {
     }
 
     @Test
+    void 设计题用设计题的评分prompt() {
+        KnowledgePoint kp = knowledgePointMapper.selectById(kpId);
+        kp.setType(KnowledgePointType.SYSTEM_DESIGN);
+        knowledgePointMapper.updateById(kp);
+        long id = session(SessionType.STUDY, true);
+        modelReturns(new RatingSuggestionResult("依据", List.of(), Rating.GOOD, List.of()));
+
+        suggestionService.suggest(USER_ID, id);
+
+        ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> input = ArgumentCaptor.forClass(String.class);
+        verify(llmService).call(system.capture(), input.capture(), eq(RatingSuggestionResult.class), any());
+        assertThat(system.getValue()).isEqualTo(StudyStyle.DESIGN.ratingSystem());
+        assertThat(input.getValue()).contains("类型：SYSTEM_DESIGN（系统设计）", "\n这次是：第一次学习\n");
+        assertThat(suggestionMapper.selectById(id).getPromptVersion()).isEqualTo("design-v1");
+    }
+
+    @Test
     void 源码知识点用源码的评分prompt_第一次学习和复习分开写_带上源码() {
         long sourceId = sourceService.importCode(USER_ID, new ImportCodeRequest("wengu-learn",
                 List.of(new ImportCodeRequest.CodeFile("chat/RatingService.java", "class RatingService {}\n")))).id();

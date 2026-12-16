@@ -45,7 +45,7 @@ templates:
 | `status` | 新写的是 `DRAFT`，见下面的“审核状态” |
 | `depth` | `MAIN` 主问、`FOLLOW_UP` 追问、`DEEP` 深挖，见下一节 |
 | `topic` | 这个技能下的一个主题的 slug，主题列表在同一个文件的 `topics` 里 |
-| `type` | `CONCEPT` 原子概念、`COMPARISON` 对比、`MECHANISM` 原理机制、`ENUMERATION` 列举、`TROUBLESHOOTING` 排查实战。系统设计和个人经历不做官方题 |
+| `type` | `CONCEPT` 原子概念、`COMPARISON` 对比、`MECHANISM` 原理机制、`ENUMERATION` 列举、`TROUBLESHOOTING` 排查实战、`SYSTEM_DESIGN` 系统设计（要点写一种常见方案，学生答别的方案也可以，决策 063）。个人经历不做官方题 |
 | `title` | 一个可以直接在面试里问的问题，围绕一件事，以问号结尾，用通用的问法 |
 | `summary` | 要点，见下面 |
 | `sources` | 至少一个出处，`name` 必填，书可以不写 `url` |

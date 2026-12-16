@@ -149,7 +149,7 @@ class SkillProgressServiceTest {
         knowledgePointService.markKnown(USER_ID, List.of(concept("已会", "redis", null)));
         long suspended = concept("暂停", "redis", null);
         knowledgePointService.suspend(USER_ID, List.of(suspended));
-        add(KnowledgePointType.SYSTEM_DESIGN, "只收录", "redis", null);
+        add(KnowledgePointType.EXPERIENCE, "只收录", "redis", null);
         knowledgePointService.delete(USER_ID, List.of(concept("删除的", "redis", null)));
         add(OTHER_USER_ID, KnowledgePointType.CONCEPT, "别人的", "redis", null);
 
@@ -186,7 +186,7 @@ class SkillProgressServiceTest {
         concept("f", null, null);
         // 图谱里已经没有的技能按“其他”算，和知识库的筛选一致
         concept("g", "removed-skill", null);
-        add(KnowledgePointType.SYSTEM_DESIGN, "h", "scenarios", null);
+        add(KnowledgePointType.EXPERIENCE, "h", "scenarios", null);
         add(KnowledgePointType.EXPERIENCE, "i", SkillService.PROJECT, null);
         skillProgressService.ignore(USER_ID, "docker");
 
@@ -222,7 +222,7 @@ class SkillProgressServiceTest {
     void 详情按主题分节_节内按深度排_没分主题的在最后() {
         long practice = add(KnowledgePointType.TROUBLESHOOTING, "慢查询怎么排查？", "mysql", "mysql.index");
         long mechanism = add(KnowledgePointType.MECHANISM, "回表是怎么回事？", "mysql", "mysql.index");
-        long design = add(KnowledgePointType.SYSTEM_DESIGN, "怎么设计索引？", "mysql", "mysql.index");
+        long experience = add(KnowledgePointType.EXPERIENCE, "你在项目中怎么设计索引的？", "mysql", "mysql.index");
         long concept = concept("什么是覆盖索引？", "mysql", "mysql.index");
         long enumeration = add(KnowledgePointType.ENUMERATION, "索引有哪些？", "mysql", "mysql.index");
         long none = concept("分不出的", "mysql", TopicValue.NONE);
@@ -245,7 +245,7 @@ class SkillProgressServiceTest {
 
         SkillDetail.Section index = detail.sections().get(1);
         assertThat(index.items()).extracting(SkillDetail.Item::id)
-                .containsExactly(concept, enumeration, mechanism, practice, design);
+                .containsExactly(concept, enumeration, mechanism, practice, experience);
         assertThat(index.items().getLast().status()).isEqualTo(SkillStatus.RECORD_ONLY);
         assertCounts(index.progress(), 0, 0, 0, 0, 4, 1);
         assertThat(detail.sections().getLast().name()).isEqualTo("没分主题");
