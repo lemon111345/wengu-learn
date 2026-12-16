@@ -8,7 +8,7 @@ import { restoreSkill, type SkillOverview, type SkillRow, type Tier } from '@/ap
 import LevelDot from '@/components/LevelDot.vue'
 import { skillStatusDots, skillStatusLabels, skillStatusOrder, tierLabels } from '@/utils/labels'
 import AdoptEntry from './AdoptEntry.vue'
-import { checklistText, isEmpty } from './format'
+import { checklistText, isEmpty, paceText } from './format'
 import SkillBar from './SkillBar.vue'
 import SkillRowItem from './SkillRowItem.vue'
 import StatusGuide from './StatusGuide.vue'
@@ -56,6 +56,7 @@ async function restore(skill: SkillRow) {
         </ul>
         <template v-if="overview.checklist">
           <p class="muted">{{ checklistText(overview.checklist) }}</p>
+          <p v-if="overview.checklist.pace" class="muted">{{ paceText(overview.checklist) }}</p>
           <AdoptEntry :skill="null" :not-added="overview.checklist.core.notAdded" label="加入必会清单" />
         </template>
         <p v-else-if="isEmpty(overview.progress)" class="muted">
