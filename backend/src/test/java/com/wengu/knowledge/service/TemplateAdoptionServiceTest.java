@@ -51,10 +51,10 @@ import static org.mockito.Mockito.when;
 
 /**
  * 加入官方题（#144，决策 061）：取哪些题、判断结果怎么存、确认后写了什么、过时时拒绝。
- * 真实 MySQL，官方题用仓库里的 Redis 那一份（打开草稿开关）；模型换成模拟的 {@link TemplateMatcher}，
+ * 真实 MySQL，官方题用仓库里的 Redis 那一份（草稿默认可见）；模型换成模拟的 {@link TemplateMatcher}，
  * 线程池换成 {@link ManualTaskExecutor}。每个测试用一个新的用户 id。
  */
-@SpringBootTest(properties = "wengu.content.show-drafts=true")
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class TemplateAdoptionServiceTest {
 

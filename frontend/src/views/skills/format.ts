@@ -1,5 +1,5 @@
 // 技能页上的数量文字（ui.md 5.14）
-import type { Checklist, CoreProgress, MapNode, SkillProgress } from '@/api/skills'
+import type { Checklist, CoreProgress, MapNode, SkillProgress, TemplateStatus } from '@/api/skills'
 import { skillStatusLabels, skillStatusOrder } from '@/utils/labels'
 
 /** 一道题都没有：只收录的也没有 */
@@ -87,4 +87,16 @@ export function nodeSummary(node: MapNode): string {
     parts.push('已标为不考虑')
   }
   return parts.join('，')
+}
+
+/**
+ * 官方题里有没审核过的时，说明来历，让人知道可以怀疑它、改它（决策 061 第 8 节）；都审核过时为 null
+ */
+export function unreviewedText(templates: { status: TemplateStatus }[]): string | null {
+  const drafts = templates.filter((t) => t.status === 'DRAFT').length
+  if (drafts === 0) {
+    return null
+  }
+  const which = drafts === templates.length ? '这些官方题由 AI 起草，' : `其中 ${drafts} 道官方题`
+  return `${which}还没有人工审核。发现不对的，加入后可以在知识库里改要点。`
 }

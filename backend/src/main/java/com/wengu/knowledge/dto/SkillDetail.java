@@ -1,6 +1,7 @@
 package com.wengu.knowledge.dto;
 
 import com.wengu.skill.dto.Depth;
+import com.wengu.skill.dto.TemplateStatus;
 import com.wengu.skill.dto.Tier;
 
 import java.util.List;
@@ -40,9 +41,10 @@ public record SkillDetail(String slug, String name, String domain, Tier tier, St
      * @param kp        对应你的哪道题，状态看它；没加入时为 null
      * @param inSection 对应的那道题就放在这一节，算在这一节的 progress 里。没加入、被你改到别的主题或技能时为 false，
      *                  这时它列在你放的那一节的 items 里。技能图上每道题画一个点，靠它才不会漏掉或画两遍
+     * @param status    有没有人审核过，页面据此写明（决策 061 第 8 节）
      */
     public record TemplateItem(String slug, String title, KnowledgePointType type, Depth depth, Item kp,
-                               boolean inSection) {
+                               boolean inSection, TemplateStatus status) {
     }
 
     /** 一道题 */

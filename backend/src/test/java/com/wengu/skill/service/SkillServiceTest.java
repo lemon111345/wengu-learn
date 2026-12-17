@@ -32,7 +32,7 @@ class SkillServiceTest {
     }
 
     @Test
-    void 默认看不到草稿() {
+    void 关掉开关后看不到草稿() {
         SkillService skills = service(false);
 
         assertThat(skills.templates("redis")).extracting(Template::slug).containsExactly("redis.one", "redis.two");
@@ -41,7 +41,7 @@ class SkillServiceTest {
     }
 
     @Test
-    void 打开开关后草稿也看得到_顺序不变() {
+    void 打开时草稿也看得到_顺序不变() {
         SkillService skills = service(true);
 
         assertThat(skills.templates("redis")).extracting(Template::slug)

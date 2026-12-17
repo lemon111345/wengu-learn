@@ -1,7 +1,7 @@
 // 加入官方题（#144，决策 061 第 3、6 节）：AI 先判断哪些已经有了，用户确认后才写进知识点。
 // 判断要十几秒，发起后返回一次加入，前端轮询它
 import { get, post } from './http'
-import type { Depth } from './skills'
+import type { Depth, TemplateStatus } from './skills'
 import type { KnowledgePointType } from './types'
 
 /** RUNNING 正在判断，READY 等你确认，FAILED 失败了（重新发起即可），CONFIRMED 已确认 */
@@ -21,6 +21,7 @@ export interface OfficialTemplate {
   skill: string
   slug: string
   version: number
+  status: TemplateStatus
   depth: Depth
   /** 主题的 slug */
   topic: string

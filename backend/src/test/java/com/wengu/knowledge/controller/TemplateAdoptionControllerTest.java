@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 加入官方题的 HTTP 接口（#144）：路径、参数和返回的字段名。规则在 TemplateAdoptionServiceTest 中测。
  * 新注册的用户一道题都没有，不会调用模型；线程池换成同步的，发起之后马上就有结果。
  */
-@SpringBootTest(properties = "wengu.content.show-drafts=true")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class TemplateAdoptionControllerTest {
