@@ -85,7 +85,7 @@ final class SkillCatalogLoader {
 
     /** 官方题在文件里的样子，字段的意思见 {@link Template} */
     record TemplateEntry(String slug, Integer version, TemplateStatus status, Depth depth, String topic, String type,
-                         String title, String summary, List<TemplateSource> sources) {
+                         String title, String summary, List<TemplateSource> sources, List<String> changes) {
     }
 
     /**
@@ -167,7 +167,8 @@ final class SkillCatalogLoader {
     private static List<Template> templates(SkillFile file) {
         return nullToEmpty(file.templates()).stream()
                 .map(t -> new Template(file.slug(), t.slug(), t.version() == null ? 0 : t.version(), t.status(),
-                        t.depth(), t.topic(), t.type(), t.title(), t.summary(), List.copyOf(nullToEmpty(t.sources()))))
+                        t.depth(), t.topic(), t.type(), t.title(), t.summary(), List.copyOf(nullToEmpty(t.sources())),
+                        List.copyOf(nullToEmpty(t.changes()))))
                 .toList();
     }
 
@@ -328,6 +329,12 @@ final class SkillCatalogLoader {
         String what = where + " 的官方题 " + slug;
         if (template.version() == null || template.version() < 1) {
             problems.add(what + " 的 version 要从 1 开始，现在是 " + template.version());
+        } else {
+            List<String> changes = nullToEmpty(template.changes());
+            if (changes.size() != template.version() - 1 || changes.stream().anyMatch(SkillCatalogLoader::isBlank)) {
+                problems.add(what + " 从第 2 版起，每版要在 changes 里写一句改了什么：version 是 " + template.version()
+                        + "，应该有 " + (template.version() - 1) + " 句");
+            }
         }
         if (template.status() == null) {
             problems.add(what + " 缺少 status");

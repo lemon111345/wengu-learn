@@ -53,7 +53,7 @@ class TemplateMatcherTest {
 
     private static Template template(String slug, String title) {
         return new Template("mysql", slug, 1, TemplateStatus.REVIEWED, Depth.MAIN, "mysql.index", "CONCEPT", title,
-                "- " + title + " 一\n- " + title + " 二\n- " + title + " 三", List.of(new TemplateSource("MySQL 官方文档", null)));
+                "- " + title + " 一\n- " + title + " 二\n- " + title + " 三", List.of(new TemplateSource("MySQL 官方文档", null)), List.of());
     }
 
     private static TemplateMatch match(int template, Integer existing, Integer... covered) {
@@ -103,7 +103,7 @@ class TemplateMatcherTest {
     void 要点条数不同时的分界(int total, int covered, boolean same) {
         String summary = IntStream.rangeClosed(1, total).mapToObj(i -> "- 要点 " + i).collect(Collectors.joining("\n"));
         Template template = new Template("mysql", "mysql.one", 1, TemplateStatus.REVIEWED, Depth.MAIN, "mysql.index",
-                "CONCEPT", "索引有哪些类型？", summary, List.of(new TemplateSource("MySQL 官方文档", null)));
+                "CONCEPT", "索引有哪些类型？", summary, List.of(new TemplateSource("MySQL 官方文档", null)), List.of());
         reply(match(1, 1, IntStream.rangeClosed(1, covered).boxed().toArray(Integer[]::new)));
 
         TemplateMatcher.Closest closest = matcher.match(MYSQL, List.of(template), EXISTING).closest().get("mysql.one");
