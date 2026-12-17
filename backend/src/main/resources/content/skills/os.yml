@@ -17,3 +17,193 @@ topics:
   - slug: os.io
     name: IO 与文件
     description: 五种 IO 模型、select / poll / epoll、零拷贝、文件系统
+templates:
+  # ---- 总览 ----
+  - slug: os.user-and-kernel-mode
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: os.overview
+    type: COMPARISON
+    title: 用户态和内核态有什么区别？为什么要区分？
+    summary: |
+      - 它们是 CPU 的两种运行级别：用户态的权限受限，不能直接操作硬件，也访问不到内核的内存；内核态可以执行所有的指令
+      - 为什么区分：防止一个程序出错或者恶意操作，影响整个系统和其他程序；危险的操作只能请操作系统代为执行
+      - 什么时候进入内核态：系统调用（如读写文件、收发网络数据、创建进程），异常（如缺页），硬件中断（如网卡收到了数据）
+      - 系统调用的过程：程序执行一条特殊的指令进入内核，先保存现场，内核检查参数、完成操作，再恢复现场，回到用户态
+      - 切换有开销，比普通的函数调用慢得多，所以要减少次数，如用缓冲区一次多读写一些、把小的操作合并、用零拷贝
+      - 它和线程切换不是一回事：系统调用前后还是同一个线程；线程切换要换成另一个线程运行，开销更大
+    sources:
+      - name: Linux 手册 · syscalls(2)
+        url: https://man7.org/linux/man-pages/man2/syscalls.2.html
+      - name: 《操作系统导论》（OSTEP）· 受限直接执行
+        url: https://pages.cs.wisc.edu/~remzi/OSTEP/
+
+  # ---- 进程与线程 ----
+  - slug: os.process-vs-thread
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: os.process
+    type: COMPARISON
+    title: 进程和线程有什么区别？
+    summary: |
+      - 进程是操作系统分配资源的基本单位，线程是 CPU 调度的基本单位；一个进程里至少有一个线程
+      - 内存：进程之间的地址空间互相独立；同一个进程的线程共享堆、全局变量和打开的文件，每个线程只有自己的栈、程序计数器和寄存器
+      - 通信：线程可以直接读写共享的内存，方便，但要处理并发问题；进程要用管道、共享内存、套接字这些方式
+      - 开销：创建和切换线程比进程快，因为不用换地址空间；切换进程之后，地址转换的缓存（TLB）大多用不上了，会慢一阵
+      - 稳定性：一个进程崩溃，一般不影响其他进程；线程做了非法的内存访问，整个进程都会结束。Java 里线程抛出没有捕获的异常，只结束它自己
+      - 协程比线程更轻，由程序自己调度，切换时不用进内核，一个线程上可以跑很多个；JDK 21 的虚拟线程就是这个思路
+    sources:
+      - name: Linux 手册 · pthreads(7)（线程共享什么）
+        url: https://man7.org/linux/man-pages/man7/pthreads.7.html
+      - name: JEP 444 · Virtual Threads
+        url: https://openjdk.org/jeps/444
+      - name: 《操作系统导论》（OSTEP）· 进程、并发
+        url: https://pages.cs.wisc.edu/~remzi/OSTEP/
+  - slug: os.inter-process-communication
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: os.process
+    type: ENUMERATION
+    title: 进程之间有哪些通信方式？
+    summary: |
+      - 进程的地址空间互相独立，所以通信要么由内核转交数据，要么让内核把同一块内存映射给双方
+      - 管道：数据只能单向流动，先进先出。匿名管道只能用在有亲缘关系的进程之间，如 shell 里的 |；命名管道（FIFO）没有这个限制
+      - 消息队列：放在内核里，数据是一条条的、有边界，收发双方不用同时在运行
+      - 共享内存：同一块物理内存映射到双方的地址空间，不用来回复制，最快；但要自己做好同步，一般配合信号量使用
+      - 信号用来通知进程发生了某件事，能带的信息很少，如 kill 命令发出的 SIGTERM；信号量是一个计数器，用来互斥和同步，不是用来传数据的
+      - 套接字：在同一台机器上能用，跨机器也能用，是最通用的方式，服务之间的 HTTP、RPC 调用都基于它
+    sources:
+      - name: Linux 手册 · pipe(7)
+        url: https://man7.org/linux/man-pages/man7/pipe.7.html
+      - name: Linux 手册 · shm_overview(7)
+        url: https://man7.org/linux/man-pages/man7/shm_overview.7.html
+      - name: Linux 手册 · mq_overview(7)
+        url: https://man7.org/linux/man-pages/man7/mq_overview.7.html
+      - name: Linux 手册 · unix(7)
+        url: https://man7.org/linux/man-pages/man7/unix.7.html
+
+  # ---- 同步与死锁 ----
+  - slug: os.mutex-vs-spinlock
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: os.sync
+    type: COMPARISON
+    title: 互斥锁和自旋锁有什么区别？
+    summary: |
+      - 互斥锁：拿不到锁时，线程睡眠、让出 CPU，等锁释放后再被唤醒
+      - 自旋锁：拿不到锁时，线程不睡眠，一直循环检查，直到拿到为止
+      - 代价不同：互斥锁要多出线程切换（睡下去再醒过来）；自旋锁没有切换，但等待的时候一直占着 CPU
+      - 怎么选：持有锁的时间很短，比一次线程切换还短，适合自旋锁；持有的时间长，或者里面有 IO 这类会阻塞的操作，用互斥锁。只有一个核时自旋没有意义，持有锁的线程得不到机会运行
+      - 实际的互斥锁多是两者结合：没有竞争时用原子操作就能拿到，不用进内核；有竞争时才让内核帮忙睡眠和唤醒，有的还会先自旋一小会儿
+      - Java 里的 synchronized 在有竞争时也是先自旋再阻塞；AtomicInteger 这类 CAS 失败就重试，思路和自旋相似
+    sources:
+      - name: Linux 手册 · futex(7)
+        url: https://man7.org/linux/man-pages/man7/futex.7.html
+      - name: Linux 内核文档 · Lock types and their rules
+        url: https://docs.kernel.org/locking/locktypes.html
+
+  # ---- 内存管理 ----
+  - slug: os.virtual-memory
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: os.memory
+    type: MECHANISM
+    title: 虚拟内存是什么？为什么需要它？
+    summary: |
+      - 每个进程看到的是自己的一套虚拟地址，访问内存时由硬件（MMU）按页表翻译成物理地址，程序不直接接触物理内存
+      - 好处是隔离：每个进程的页表不同，访问不到别的进程的内存，也不用担心地址冲突
+      - 好处是按需分配：申请内存时先只给虚拟地址，第一次访问时触发缺页，内核才分配物理内存，所以进程占用的虚拟内存常常比实际用到的大很多
+      - 好处是共享：多个进程可以把各自的虚拟地址映射到同一块物理内存，如共享库、共享内存、fork 之后的写时复制
+      - 内存按固定大小的页来管理，一般是 4KB；页表分成多级来节省空间，最近用过的翻译结果缓存在 TLB 里，不用每次都查页表
+      - 物理内存不够时，可以把不常用的页换到磁盘上（swap），用到时再读回来。磁盘慢得多，频繁换页会让程序很卡，所以这只是它的一个用途，不是主要目的
+    sources:
+      - name: Linux 内核文档 · Memory Management Concepts overview
+        url: https://docs.kernel.org/admin-guide/mm/concepts.html
+      - name: 《操作系统导论》（OSTEP）· 虚拟化内存
+        url: https://pages.cs.wisc.edu/~remzi/OSTEP/
+  - slug: os.false-sharing
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: os.memory
+    type: MECHANISM
+    title: 什么是伪共享？怎么避免？
+    summary: |
+      - CPU 读写内存以缓存行为单位，一般是 64 字节，一个缓存行里能放下好几个相邻的变量
+      - 伪共享：两个线程在不同的核上，各自频繁修改不同的变量，而这些变量正好在同一个缓存行里
+      - 后果：一个核修改之后，其他核上的这个缓存行就失效了，要重新读取。两边明明没有共享数据，却互相拖慢，修改的是 volatile 或原子变量时，性能可能差好几倍
+      - 避免的办法是让它们不在同一个缓存行里：在变量前后填充没用的字段，把它隔开
+      - JDK 8 起可以用 @Contended 注解让 JVM 自动填充。它是 JDK 内部用的注解，自己的代码要用，得加上启动参数 -XX:-RestrictContended
+      - LongAdder 就是这样做的：把计数分散到多个 Cell 里，每个 Cell 都加了 @Contended。只有多个线程高频修改相邻的变量时才需要处理，因为填充会浪费内存
+    sources:
+      - name: JEP 142 · Reduce Cache Contention on Specified Fields
+        url: https://openjdk.org/jeps/142
+      - name: Linux 内核文档 · False Sharing
+        url: https://docs.kernel.org/kernel-hacking/false-sharing.html
+
+  # ---- IO 与文件 ----
+  - slug: os.io-multiplexing
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: os.io
+    type: COMPARISON
+    title: IO 多路复用是什么？select、poll、epoll 有什么区别？
+    summary: |
+      - 多路复用：用一个线程同时等待很多个连接，哪个有数据就处理哪个，不用每个连接占一个线程；Redis、Nginx、Netty 都靠它
+      - select：每次调用都要把全部连接传给内核，内核逐个检查；返回后程序还要再遍历一遍，才知道哪些就绪了。最多只能监听 1024 个
+      - poll：改用数组传递，没有 1024 的限制，其他和 select 一样，连接越多越慢
+      - epoll（Linux 特有）：先把连接登记到内核里，不用每次都传；连接有数据时，内核把它放进就绪列表，调用时只返回就绪的。连接很多、同时活跃的少，优势最明显
+      - epoll 有两种触发方式：水平触发（默认），只要还有数据没读完，就会一直通知；边缘触发，只在有新数据到来时通知，所以要用非阻塞的方式一次读完，否则剩下的数据可能没人处理
+      - 它仍然是同步 IO：通知的是“可以读了”，把数据从内核读出来还是要自己做
+    sources:
+      - name: Linux 手册 · select(2)
+        url: https://man7.org/linux/man-pages/man2/select.2.html
+      - name: Linux 手册 · poll(2)
+        url: https://man7.org/linux/man-pages/man2/poll.2.html
+      - name: Linux 手册 · epoll(7)
+        url: https://man7.org/linux/man-pages/man7/epoll.7.html
+  - slug: os.zero-copy
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: os.io
+    type: MECHANISM
+    title: 什么是零拷贝？有哪些实现方式？
+    summary: |
+      - 要解决的问题：把磁盘上的文件发到网络上，用普通的 read 加 write，要复制 4 次，在用户态和内核态之间切换 4 次，而程序根本没有修改这些数据
+      - 这 4 次复制是：磁盘到内核的页缓存，页缓存到程序的缓冲区，程序的缓冲区到套接字缓冲区，套接字缓冲区到网卡。首尾两次由 DMA 完成，中间两次要占用 CPU
+      - 零拷贝是去掉数据在内核和程序之间的来回复制，并不是一次都不复制
+      - mmap 加 write：把页缓存直接映射到程序的地址空间，少复制一次，仍然要切换 4 次
+      - sendfile：数据不经过程序，一次系统调用就完成，只切换 2 次；网卡支持的话，中间的复制也能省掉，只剩 DMA 的两次
+      - 用在哪里：Java 里是 FileChannel 的 transferTo，Kafka 给消费者发消息、Nginx 发静态文件都用到了 sendfile。数据要先在程序里加工的，如加密、压缩，就用不上
+    sources:
+      - name: Linux 手册 · sendfile(2)
+        url: https://man7.org/linux/man-pages/man2/sendfile.2.html
+      - name: Linux 手册 · mmap(2)
+        url: https://man7.org/linux/man-pages/man2/mmap.2.html
+      - name: Java SE 21 API · FileChannel（transferTo）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/FileChannel.html
+  - slug: os.io-models
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: os.io
+    type: COMPARISON
+    title: 五种 IO 模型分别是什么？同步和异步怎么区分？
+    summary: |
+      - 一次读取分成两步：先等数据到达内核，再把数据从内核复制到程序里。五种模型的区别，在于这两步里程序在做什么
+      - 阻塞 IO 两步都等着；非阻塞 IO 的第一步没有数据就立刻返回，程序要反复去问，第二步还是要等
+      - IO 多路复用：第一步用 select、epoll 同时等很多个连接，有就绪的再去读，第二步还是自己等
+      - 信号驱动 IO：第一步不用等，数据到了由内核发信号通知，第二步自己读；实际很少用
+      - 异步 IO：发起之后就去做别的，两步都由内核完成，好了再通知。Linux 上较新的 io_uring 属于这一类
+      - 阻塞和非阻塞，看第一步要不要等；同步和异步，看第二步由谁来做。前四种都要自己把数据读出来，所以都是同步 IO
+    sources:
+      - name: 《UNIX 网络编程 卷 1：套接字联网 API》第 3 版 · 第 6 章 I/O 复用
+      - name: Linux 手册 · io_uring(7)
+        url: https://man7.org/linux/man-pages/man7/io_uring.7.html
