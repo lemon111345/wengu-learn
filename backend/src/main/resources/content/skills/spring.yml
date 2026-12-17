@@ -23,3 +23,371 @@ topics:
   - slug: spring.boot
     name: Spring Boot
     description: 核心特性、自动配置的原理、starter、启动流程、内嵌 Web 服务器怎么启动
+templates:
+  # ---- 总览 ----
+  - slug: spring.design-patterns
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.overview
+    type: ENUMERATION
+    title: Spring 用到了哪些设计模式？
+    summary: |
+      - 工厂：BeanFactory 按名称或类型给出 Bean，用的人不关心它怎么创建；FactoryBean 把复杂的创建过程封装起来
+      - 单例：Bean 默认每个容器只有一个实例；和经典的单例模式不同，不是类自己限制只能创建一个，而是容器把创建好的对象存起来反复使用
+      - 代理：AOP 和声明式事务都靠代理对象，在目标方法前后加上额外的逻辑
+      - 模板方法：容器启动的 refresh 方法定好了步骤，子类只重写其中几步；JdbcTemplate 思路相近，取连接、释放资源由它负责，SQL 和结果怎么处理由调用方给出
+      - 观察者：发布一个 ApplicationEvent，监听它的方法就会被调用，发布的一方不用知道有谁在监听
+      - 适配器和责任链：Spring MVC 用 HandlerAdapter 统一调用不同写法的处理器；拦截器组成一条执行链，按顺序执行
+    sources:
+      - name: Spring Framework 参考文档 · Additional Capabilities of the ApplicationContext（事件）
+        url: https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html
+      - name: Spring Framework 参考文档 · Using the JDBC Core Classes
+        url: https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html
+      - name: Spring Framework 参考文档 · Special Bean Types（HandlerAdapter、执行链）
+        url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/special-bean-types.html
+
+  # ---- IoC 与 Bean 生命周期 ----
+  - slug: spring.ioc-and-di
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: spring.ioc
+    type: CONCEPT
+    title: IoC 和依赖注入是什么？有什么好处？
+    summary: |
+      - IoC（控制反转）：对象不再自己 new 依赖，创建对象、组装依赖的工作交给容器，控制权从业务代码转到了容器
+      - DI（依赖注入）是实现 IoC 的方式：对象只通过构造器、setter 或字段声明自己需要什么，容器创建它时把依赖传进来
+      - 容器怎么做：读取配置（注解、@Bean 方法或 XML），把每个 Bean 的信息记成 BeanDefinition，再按它创建对象、注入依赖；平时用的容器是 ApplicationContext
+      - 好处一是解耦：代码依赖接口，换一个实现不用改调用方，单元测试时可以直接传入模拟对象
+      - 好处二是统一管理：对象都由容器创建，才能统一做到单例、初始化和销毁的回调，以及用代理加上事务、AOP
+      - 官方推荐构造器注入：依赖可以声明成 final，对象创建出来就是完整的，缺了依赖启动时就报错；字段注入写起来短，但脱离容器不好测试
+    sources:
+      - name: Spring Framework 参考文档 · Introduction to the Spring IoC Container and Beans
+        url: https://docs.spring.io/spring-framework/reference/core/beans/introduction.html
+      - name: Spring Framework 参考文档 · Dependency Injection（构造器注入和 setter 注入怎么选）
+        url: https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html
+  - slug: spring.bean-lifecycle
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: spring.ioc
+    type: MECHANISM
+    title: Bean 的生命周期是怎样的？
+    summary: |
+      - 实例化：容器按 BeanDefinition，用构造器或工厂方法创建出对象，构造器注入的依赖在这时传入
+      - 属性填充：给 @Autowired、@Value 标注的字段和 setter 注入值
+      - 初始化之前：先调用 Aware 接口的方法，把 Bean 的名称、所在的容器等告诉它，再执行各个 BeanPostProcessor 的前置处理
+      - 初始化：依次执行 @PostConstruct 标注的方法、InitializingBean 的 afterPropertiesSet、自定义的 init-method
+      - 初始化之后：执行 BeanPostProcessor 的后置处理，AOP 代理一般在这一步生成，之后容器里放的是代理对象
+      - 销毁：单例 Bean 一直用到容器关闭，关闭时依次执行 @PreDestroy、DisposableBean 的 destroy、自定义的 destroy-method；原型 Bean 交出去之后容器就不管了，不会执行销毁方法
+    sources:
+      - name: Spring Framework 参考文档 · Customizing the Nature of a Bean
+        url: https://docs.spring.io/spring-framework/reference/core/beans/factory-nature.html
+      - name: Spring Framework 参考文档 · Container Extension Points
+        url: https://docs.spring.io/spring-framework/reference/core/beans/factory-extension.html
+  - slug: spring.circular-dependency
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: spring.ioc
+    type: MECHANISM
+    title: Spring 怎么解决循环依赖？为什么要三级缓存？
+    summary: |
+      - 循环依赖：A 依赖 B，B 又依赖 A。创建 A 要先有 B，创建 B 又要先有 A
+      - 思路：对象先创建出来，还没注入属性时就提前暴露它的引用，让对方先拿去用，属性之后再补上
+      - 三级缓存：一级放创建完成的 Bean，二级放提前暴露的早期对象，三级放能得到早期对象的工厂
+      - 过程：A 实例化后，把工厂放进三级缓存，再去创建它依赖的 B；B 需要 A 时，通过工厂拿到 A 的早期对象并移到二级缓存，B 创建完成；A 再拿到 B，完成自己
+      - 为什么要三级：A 需要 AOP 代理时，B 拿到的必须是代理对象，而代理正常要到初始化之后才生成。放一个工厂，只在真的有循环依赖时才提前生成代理，其他 Bean 照常；如果都不需要代理，两级就够了
+      - 限制：只能解决单例 Bean 的字段或 setter 注入；两边都用构造器注入、或者都是原型 Bean 时会报错。Spring Boot 2.6 起默认禁止循环依赖，遇到就启动失败，应该把公共的部分拆出去，实在不行再用 @Lazy 延迟获取其中一个
+    sources:
+      - name: Spring Framework 参考文档 · Dependency Injection（Circular dependencies）
+        url: https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html
+      - name: Spring Framework API · DefaultSingletonBeanRegistry（三个缓存所在的类）
+        url: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/beans/factory/support/DefaultSingletonBeanRegistry.html
+      - name: Spring Boot 2.6 Release Notes（默认禁止循环依赖）
+        url: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-2.6-Release-Notes
+  - slug: spring.bean-scopes
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.ioc
+    type: CONCEPT
+    title: Bean 有哪些作用域？单例 Bean 是线程安全的吗？
+    summary: |
+      - singleton（默认）：一个 Bean 定义在容器里只有一个实例，所有地方共用
+      - prototype：每次注入或获取都创建一个新的，适合有状态的对象
+      - Web 应用里还有 request、session、application、websocket，分别对应一次请求、一个会话、整个应用、一个 WebSocket 连接
+      - 单例 Bean 不保证线程安全：多个请求的线程同时用同一个对象，如果它有会被修改的成员变量，就会互相影响
+      - 实际上大多没问题：Controller、Service、DAO 一般不保存状态，数据都在方法的参数和局部变量里
+      - 必须保存状态时，可以放进 ThreadLocal（用完要清理）、换成线程安全的类或加锁，或者改用 prototype；注意单例 Bean 里注入的 prototype 只会注入一次，想每次拿到新的要用 ObjectProvider
+    sources:
+      - name: Spring Framework 参考文档 · Bean Scopes
+        url: https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html
+  - slug: spring.autowired-vs-resource
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.ioc
+    type: COMPARISON
+    title: "@Autowired 和 @Resource 有什么区别？"
+    summary: |
+      - 来源：@Autowired 是 Spring 自己的注解；@Resource 是 Java 标准（JSR-250）里的，Spring 也支持，Spring 6 起要用 jakarta.annotation 包下的
+      - 查找方式：@Autowired 按类型找；@Resource 先按名称找，没写 name 时用字段名或 setter 对应的属性名，找不到同名的再按类型找
+      - 同一类型有多个 Bean 时：@Autowired 可以用 @Qualifier 指定，或者用 @Primary 标出优先的那个；都没有时，再看字段名、参数名和哪个 Bean 的名称一致，还定不下来就报错
+      - 能用的位置：@Autowired 可以放在构造器、字段和有多个参数的方法上；@Resource 只能放在字段和单个参数的 setter 上
+      - 找不到 Bean 时两者默认都报错；@Autowired 可以写 required = false，允许没有
+      - 怎么选：依赖一般用构造器注入，只有一个构造器时连 @Autowired 都可以省略；要按名称指定某个 Bean 时，可以用 @Resource，或者 @Autowired 加 @Qualifier
+    sources:
+      - name: Spring Framework 参考文档 · Injection with @Resource
+        url: https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/resource.html
+      - name: Spring Framework 参考文档 · Fine-tuning Annotation-based Autowiring with Qualifiers
+        url: https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired-qualifiers.html
+
+  # ---- 容器启动与事件 ----
+  - slug: spring.container-refresh
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.container
+    type: MECHANISM
+    title: Spring 容器启动时做了哪些事？
+    summary: |
+      - 核心是 AbstractApplicationContext 的 refresh 方法，它把启动分成固定的几步，中途失败会销毁已经创建的 Bean
+      - 准备阶段：检查必需的配置，得到 BeanFactory，给它设置类加载器、注册几个内置的 Bean
+      - 执行 BeanFactoryPostProcessor：这时普通的 Bean 还没有创建，处理的是 Bean 的定义；@Configuration、@ComponentScan、@Bean 就在这一步解析，登记成 BeanDefinition
+      - 注册 BeanPostProcessor：先把它们创建好，后面创建每个 Bean 时才用得上，比如处理 @Autowired、生成 AOP 代理
+      - 初始化国际化消息和事件广播器，留一步给子类扩展（onRefresh，Spring Boot 在这里创建内嵌的 Web 服务器），再注册事件监听器
+      - 创建所有不是懒加载的单例 Bean，最后发布 ContextRefreshedEvent，表示容器可以用了
+    sources:
+      - name: Spring Framework API · AbstractApplicationContext
+        url: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/context/support/AbstractApplicationContext.html
+      - name: Spring Framework 参考文档 · Container Extension Points
+        url: https://docs.spring.io/spring-framework/reference/core/beans/factory-extension.html
+  - slug: spring.beanfactory
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.container
+    type: COMPARISON
+    title: BeanFactory、ApplicationContext 和 FactoryBean 有什么区别？
+    summary: |
+      - BeanFactory 是最基础的容器接口，负责创建 Bean、注入依赖，按名称或类型取 Bean
+      - ApplicationContext 是它的子接口，包含它的全部功能，再加上事件发布、国际化、资源加载；还会自动找到并注册各种后置处理器，注解和 AOP 才能直接用
+      - 创建时机：只用 BeanFactory 时，第一次获取才创建 Bean；ApplicationContext 默认在启动时就创建所有单例，配置有错能早点发现
+      - 平时都用 ApplicationContext，官方文档也建议没有特别的理由就用它
+      - FactoryBean 名字像，但不是容器，而是一种特殊的 Bean：用 getObject 方法生产另一个对象，适合创建过程复杂的情况，如 MyBatis 的 SqlSessionFactoryBean
+      - 按名称去取 FactoryBean，得到的是它生产的对象；名称前面加 &，才能拿到 FactoryBean 自己
+    sources:
+      - name: Spring Framework 参考文档 · The BeanFactory API
+        url: https://docs.spring.io/spring-framework/reference/core/beans/beanfactory.html
+      - name: Spring Framework 参考文档 · Customizing Instantiation Logic with a FactoryBean
+        url: https://docs.spring.io/spring-framework/reference/core/beans/factory-extension.html
+
+  # ---- AOP ----
+  - slug: spring.what-is-aop
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: spring.aop
+    type: MECHANISM
+    title: AOP 是什么？Spring 是怎么实现的？
+    summary: |
+      - AOP（面向切面编程）把日志、权限、事务这类分散在很多方法里的公共逻辑抽出来单独写，业务代码里不用重复
+      - 几个概念：切面是放公共逻辑的类，切点决定对哪些方法生效，通知是在什么时机做什么
+      - 通知有五种：前置、返回后、抛出异常后、最终（不管成功还是异常都执行）、环绕；环绕最强，能决定要不要执行目标方法，也能改参数和返回值
+      - 实现：Spring AOP 基于动态代理，运行时给目标 Bean 生成代理对象，容器里放的是代理；外部的调用先到代理，执行通知，再调用目标方法
+      - 代理由一个 BeanPostProcessor 在 Bean 初始化之后生成，用 JDK 动态代理（基于接口）或 CGLIB（生成子类）
+      - 限制：只能拦截经过代理的方法调用，所以同一个类里用 this 调用不生效，private 和 final 方法也拦截不到；AspectJ 直接织入字节码，没有这些限制，但要额外配置编译或类加载
+    sources:
+      - name: Spring Framework 参考文档 · AOP Concepts
+        url: https://docs.spring.io/spring-framework/reference/core/aop/introduction-defn.html
+      - name: Spring Framework 参考文档 · Proxying Mechanisms
+        url: https://docs.spring.io/spring-framework/reference/core/aop/proxying.html
+  - slug: spring.jdk-proxy-vs-cglib
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.aop
+    type: COMPARISON
+    title: JDK 动态代理和 CGLIB 有什么区别？Spring 用哪个？
+    summary: |
+      - JDK 动态代理：JDK 自带，运行时生成一个实现了目标接口的代理类，方法调用转给 InvocationHandler；只能代理接口里的方法
+      - CGLIB：运行时生成目标类的子类，重写方法来拦截，不需要接口；final 的类不能代理，final 和 private 的方法拦截不到
+      - JDK 动态代理必须有接口，是因为生成的代理类已经继承了 Proxy，Java 又只能单继承，只好靠实现同样的接口来代替目标对象
+      - Spring Framework 默认：目标类实现了接口就用 JDK 动态代理，没有接口才用 CGLIB
+      - Spring Boot 默认统一用 CGLIB，把 spring.aop.proxy-target-class 设为 false 才改成前一种规则；用 CGLIB 的好处是代理对象也是目标类的类型，按实现类注入不会报错
+      - 两者的性能差别很小，官方文档说不应该作为选择的依据
+    sources:
+      - name: Spring Framework 参考文档 · Proxying Mechanisms
+        url: https://docs.spring.io/spring-framework/reference/core/aop/proxying.html
+      - name: Spring Boot 参考文档 · Aspect-Oriented Programming
+        url: https://docs.spring.io/spring-boot/reference/features/aop.html
+      - name: Spring Framework 参考文档 · Using the ProxyFactoryBean to Create AOP Proxies（性能的说明）
+        url: https://docs.spring.io/spring-framework/reference/core/aop-api/pfb.html
+
+  # ---- 事务 ----
+  - slug: spring.transactional
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: spring.transaction
+    type: MECHANISM
+    title: "@Transactional 是怎么实现事务的？"
+    summary: |
+      - 基于 AOP：容器给带 @Transactional 的 Bean 生成代理，外部的调用先进入事务拦截器 TransactionInterceptor
+      - 方法执行前，拦截器按注解上的属性，通过事务管理器取一个数据库连接，关掉自动提交，开启事务
+      - 连接绑定在当前线程上（ThreadLocal），方法里的 MyBatis、JdbcTemplate 用的都是它，所以在同一个事务里；方法里新开的线程拿不到这个连接，不在事务里
+      - 方法正常返回就提交；抛出异常时按规则决定，默认只有 RuntimeException 和 Error 会回滚，受检异常照样提交，要用 rollbackFor 指定
+      - 注解上常用的属性：传播行为、隔离级别、超时、只读、回滚规则；真正的事务由数据库实现，Spring 只负责开启、提交和回滚
+      - 和编程式事务（TransactionTemplate）比：注解写起来简单，但整个方法都在事务里；方法里有远程调用这类慢操作时，连接和锁会占很久，用编程式只包住必要的几步更合适
+    sources:
+      - name: Spring Framework 参考文档 · Understanding the Spring Framework's Declarative Transaction Implementation
+        url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-decl-explained.html
+      - name: Spring Framework 参考文档 · Rolling Back a Declarative Transaction
+        url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html
+      - name: Spring Framework 参考文档 · Programmatic Transaction Management
+        url: https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html
+  - slug: spring.transaction-failure
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: spring.transaction
+    type: TROUBLESHOOTING
+    title: 哪些情况下 @Transactional 会失效？
+    summary: |
+      - 同一个类里直接调用：用 this 调用带注解的方法，没有经过代理，注解不起作用；可以把方法挪到另一个 Bean，或者注入自己的代理再调用
+      - 代理拦截不到的方法：private、final 方法不生效。非 public 的方法在 Spring 6.0 之前也不生效，6.0 起用 CGLIB 代理时，protected 和包级可见的方法可以
+      - 异常被自己 catch 住、没有再抛出来：拦截器不知道出错了，照常提交
+      - 异常的类型不对：默认只对 RuntimeException 和 Error 回滚，抛出受检异常时不回滚，要写 rollbackFor = Exception.class
+      - 没有用到这个事务：对象是自己 new 的，不归 Spring 管理；方法里新开了线程，用的是另一个连接；传播行为设成了 NOT_SUPPORTED
+      - 数据库这一层的问题：表的存储引擎不支持事务，如 MyISAM；有多个数据源时，用错了事务管理器
+    sources:
+      - name: Spring Framework 参考文档 · Using @Transactional（方法可见性、自调用）
+        url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html
+      - name: Spring Framework 参考文档 · Rolling Back a Declarative Transaction
+        url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html
+  - slug: spring.transaction-propagation
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.transaction
+    type: ENUMERATION
+    title: 事务的传播行为有哪些？分别用在什么场景？
+    summary: |
+      - 传播行为决定一个事务方法被另一个事务方法调用时，是加入现有的事务，还是自己另开一个；要经过代理才生效，同一个类里直接调用不起作用
+      - REQUIRED（默认）：有事务就加入，没有就新建。里面的方法失败，整个事务都要回滚；外层就算 catch 住了异常，提交时也会抛 UnexpectedRollbackException
+      - REQUIRES_NEW：总是新建一个独立的事务，外层的先挂起，两边各自提交和回滚；适合不管主流程成败都要留下的操作日志。它会多占一个连接，连接池太小可能互相等待
+      - NESTED：在现有的事务里设一个保存点，里面失败只回滚到保存点，外层可以继续；外层回滚时，它也跟着回滚。适合批量处理时跳过失败的一条
+      - SUPPORTS：有事务就加入，没有就不用事务；NOT_SUPPORTED：挂起现有的事务，不用事务执行
+      - MANDATORY：必须已经有事务，没有就报错；NEVER：必须没有事务，有就报错
+    sources:
+      - name: Spring Framework 参考文档 · Transaction Propagation
+        url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html
+      - name: Spring Framework API · Propagation
+        url: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/annotation/Propagation.html
+
+  # ---- Spring MVC ----
+  - slug: spring.mvc-flow
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: spring.mvc
+    type: MECHANISM
+    title: Spring MVC 处理一个请求的流程是怎样的？
+    summary: |
+      - 请求先到 DispatcherServlet（前端控制器），后面的步骤都由它协调
+      - 它通过 HandlerMapping，按请求的路径和方法找到要执行的 Controller 方法，连同匹配的拦截器组成一条执行链
+      - 先执行拦截器的 preHandle，再由 HandlerAdapter 调用 Controller 方法，调用前负责解析参数，如把 JSON 请求体转成对象、做校验
+      - 前后端分离时，方法带 @ResponseBody（@RestController 已经包含它），返回值由 HttpMessageConverter 转成 JSON，直接写进响应，不经过视图
+      - 返回页面时，方法给出视图名，ViewResolver 找到对应的视图，用模型里的数据渲染成 HTML
+      - 中途抛出异常，交给 HandlerExceptionResolver 处理，@RestControllerAdvice 加 @ExceptionHandler 的全局异常处理就靠它；最后执行拦截器的 afterCompletion
+    sources:
+      - name: Spring Framework 参考文档 · Spring Web MVC · Processing
+        url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/sequence.html
+      - name: Spring Framework 参考文档 · Special Bean Types
+        url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/special-bean-types.html
+      - name: Spring Framework 参考文档 · @ResponseBody
+        url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responsebody.html
+  - slug: spring.filter-vs-interceptor
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.mvc
+    type: COMPARISON
+    title: 过滤器和拦截器有什么区别？
+    summary: |
+      - 归属：过滤器（Filter）是 Servlet 规范的，由 Tomcat 这类 Servlet 容器调用；拦截器（HandlerInterceptor）是 Spring MVC 的
+      - 位置：请求先经过过滤器，再到 DispatcherServlet，然后才是拦截器和 Controller
+      - 范围：过滤器能处理进入应用的所有请求；拦截器只处理交给 Spring MVC 的请求
+      - 能做什么：过滤器可以包装请求和响应，决定要不要往下走；拦截器有 preHandle、postHandle、afterCompletion 三个时机，还知道接下来要执行哪个 Controller 方法，能读它上面的注解
+      - 用途：过滤器适合编码、跨域、安全这类和具体业务无关的处理，Spring Security 就基于过滤器；拦截器适合按注解检查登录、记录接口耗时。官方不建议只靠拦截器做安全控制，因为它的路径匹配可能和 Controller 的不一致
+      - 两者都能用 Spring 的 Bean：在 Spring Boot 里把过滤器声明成 Bean，它就会自动注册，也能注入其他 Bean
+    sources:
+      - name: Spring Framework 参考文档 · Interception
+        url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/handlermapping-interceptor.html
+      - name: Spring Framework 参考文档 · Filters
+        url: https://docs.spring.io/spring-framework/reference/web/webmvc/filters.html
+      - name: Spring Boot 参考文档 · Servlet Web Applications（把过滤器注册成 Bean）
+        url: https://docs.spring.io/spring-boot/reference/web/servlet.html
+
+  # ---- Spring Boot ----
+  - slug: spring.auto-configuration
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: spring.boot
+    type: MECHANISM
+    title: Spring Boot 的自动配置是怎么实现的？
+    summary: |
+      - 作用：根据引入的依赖和配置，自动注册常用的 Bean，比如引入 Web 的依赖就配好内嵌的 Tomcat 和 Spring MVC；有合理的默认值，需要时才改，这就是“约定优于配置”
+      - 入口：@SpringBootApplication 里包含 @EnableAutoConfiguration，它会去读有哪些自动配置类
+      - 从哪里读：各个 jar 里的 META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports，一行一个类名。2.7 之前写在 spring.factories 里，3.0 起不再从那里读自动配置类
+      - 按条件生效：读到的类不会全部生效，由 @Conditional 系列注解判断，如类路径里有某个类（@ConditionalOnClass）、容器里还没有某个 Bean（@ConditionalOnMissingBean）、设了某个配置项（@ConditionalOnProperty）
+      - 用户优先：自己定义了同样的 Bean，默认的就不再创建；整个不要的，可以用 exclude 排除
+      - 配置项通过 @ConfigurationProperties 绑定 application.yml 里的值；启动时加 --debug，能看到哪些自动配置生效了、为什么
+    sources:
+      - name: Spring Boot 参考文档 · Auto-configuration
+        url: https://docs.spring.io/spring-boot/reference/using/auto-configuration.html
+      - name: Spring Boot 参考文档 · Creating Your Own Auto-configuration
+        url: https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html
+      - name: Spring Boot 3.0 Migration Guide（不再从 spring.factories 读取）
+        url: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide
+  - slug: spring.boot-startup
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.boot
+    type: MECHANISM
+    title: Spring Boot 的启动流程是怎样的？
+    summary: |
+      - 入口是 SpringApplication.run：先判断应用的类型（Servlet、响应式或者不是 Web 应用），加载初始化器和监听器
+      - 准备环境：把命令行参数、环境变量、application.yml 等配置合在一起，得到 Environment，然后打印 Banner
+      - 创建对应类型的 ApplicationContext，把启动类登记成 BeanDefinition
+      - 刷新容器（refresh）：扫描组件、处理自动配置、创建单例 Bean；内嵌的 Web 服务器也在这一步创建，等单例都创建好才开始接收请求
+      - 刷新完成后，执行 ApplicationRunner 和 CommandLineRunner，启动后要做的任务可以放在这里
+      - 各个阶段会发布对应的事件，如环境准备好、容器准备好、全部完成（ApplicationReadyEvent）；中途出错时发布 ApplicationFailedEvent
+    sources:
+      - name: Spring Boot 参考文档 · SpringApplication（事件的顺序、Runner）
+        url: https://docs.spring.io/spring-boot/reference/features/spring-application.html
+      - name: Spring Boot API · SpringApplication
+        url: https://docs.spring.io/spring-boot/api/java/org/springframework/boot/SpringApplication.html
+  - slug: spring.starter
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: spring.boot
+    type: MECHANISM
+    title: starter 是什么？怎么自己写一个？
+    summary: |
+      - starter 是一组依赖的打包：引入一个，如 spring-boot-starter-data-redis，就带上这个功能需要的库，版本由 Spring Boot 统一管理，不用自己一个个挑
+      - starter 本身一般没有代码，真正起作用的是一起带进来的自动配置
+      - 自己写时先写自动配置：配置类加 @AutoConfiguration，用 @Bean 提供功能，加上 @ConditionalOnMissingBean 等条件，让用户能换成自己的
+      - 用 @ConfigurationProperties 接收用户的配置，给出默认值；前缀用自己的，不要用 spring、server 这些 Spring Boot 在用的
+      - 把配置类的全名写进 META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports，引入的项目才能读到
+      - 再建一个 starter 模块，只声明依赖自动配置模块和需要的库，简单的可以合成一个模块；命名用“功能名-spring-boot-starter”，spring-boot 开头的留给官方
+    sources:
+      - name: Spring Boot 参考文档 · Creating Your Own Starter
+        url: https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html
+      - name: Spring Boot 参考文档 · Starters
+        url: https://docs.spring.io/spring-boot/reference/using/build-systems.html
