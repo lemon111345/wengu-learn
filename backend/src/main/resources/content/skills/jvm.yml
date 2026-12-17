@@ -20,3 +20,339 @@ topics:
   - slug: jvm.tuning
     name: 调优与排查
     description: 常用 JVM 参数、jstack / jmap / jstat / Arthas、CPU 飙高、内存泄漏、频繁 Full GC 的排查
+templates:
+  # ---- 总览 ----
+  - slug: jvm.source-to-execution
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: jvm.overview
+    type: MECHANISM
+    title: 一段 Java 代码是怎么运行起来的？解释执行和 JIT 有什么区别？
+    summary: |
+      - 编译：javac 把源码编译成字节码（.class 文件）。字节码不依赖具体的操作系统和 CPU，由各个平台自己的 JVM 执行，所以“一次编译，到处运行”
+      - 加载：运行时类加载器把用到的类读进来，校验之后交给执行引擎
+      - 解释执行：把字节码逐条翻译成机器指令来执行，启动快，但同一段代码每次都要重新翻译，比较慢
+      - JIT（即时编译）：运行中统计方法和循环执行的次数，把热点代码编译成机器码存起来，之后直接执行，还会做方法内联、逃逸分析等优化
+      - HotSpot 两种都用：先解释执行，变热了再编译。编译器有编译快的 C1 和优化多的 C2，默认开启分层编译，先用 C1 再用 C2
+      - 所以 Java 程序刚启动时慢一些，跑一会儿才到最好的性能；很看重启动速度的，可以提前编译成本地程序（如 GraalVM Native Image）
+    sources:
+      - name: Java SE 21 虚拟机指南 · Java Virtual Machine Technology Overview
+        url: https://docs.oracle.com/en/java/javase/21/vm/java-virtual-machine-technology-overview.html
+      - name: Java SE 21 虚拟机指南 · Java HotSpot Virtual Machine Performance Enhancements（分层编译）
+        url: https://docs.oracle.com/en/java/javase/21/vm/java-hotspot-virtual-machine-performance-enhancements.html
+      - name: 《深入理解 Java 虚拟机》第 3 版 · 第 11 章 后端编译与优化
+
+  # ---- 内存区域 ----
+  - slug: jvm.memory-areas
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: jvm.memory
+    type: CONCEPT
+    title: JVM 的内存分成哪几块？分别放什么？
+    summary: |
+      - 所有线程共享的是堆和方法区；每个线程自己的是虚拟机栈、本地方法栈和程序计数器
+      - 堆：放对象实例和数组，是垃圾回收的主要区域，不够用时报 OutOfMemoryError
+      - 方法区：放类的信息、方法的代码、运行时常量池。它是规范里的概念，HotSpot 在 JDK 7 及以前用永久代实现，JDK 8 起换成了元空间
+      - 换成元空间后，类的信息放在本地内存里，默认没有上限，不再像永久代那样容易溢出；字符串常量池和静态变量从 JDK 7 起就移到了堆里
+      - 虚拟机栈：每调用一个方法就压入一个栈帧，里面有局部变量、操作数栈、返回地址等，方法结束就弹出；调用太深时报 StackOverflowError。本地方法栈的作用类似，给 native 方法用
+      - 程序计数器：记录线程执行到哪条字节码，切换回来能接着执行；它是规范里唯一没有规定会内存溢出的区域
+    sources:
+      - name: Java 虚拟机规范（SE 21）· 2.5 Run-Time Data Areas
+        url: https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html
+      - name: JEP 122 · Remove the Permanent Generation
+        url: https://openjdk.org/jeps/122
+      - name: 《深入理解 Java 虚拟机》第 3 版 · 第 2 章 Java 内存区域与内存溢出异常
+  - slug: jvm.object-creation
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: jvm.memory
+    type: MECHANISM
+    title: 创建一个对象时发生了什么？对象一定分配在堆上吗？
+    summary: |
+      - 遇到 new 时，先检查这个类有没有加载和初始化过，没有就先做
+      - 分配内存：对象要多大，在类加载之后就确定了。堆空间规整时把指针往后移就行（指针碰撞），不规整时从记录空闲块的列表里找一块（空闲列表）
+      - 多个线程同时分配时，每个线程先在 Eden 里领一小块自己专用的空间（TLAB），在里面分配不用竞争，用完了再去申请新的
+      - 把分到的内存清零，所以字段不赋值也有默认值；再设置对象头（属于哪个类、哈希码、GC 年龄、锁的信息），最后执行构造方法
+      - 一般分配在新生代的 Eden，大对象可能直接放进老年代，如 G1 里不小于半个 Region 的对象
+      - 不一定都在堆上：JIT 通过逃逸分析发现对象没有逃出方法时，可以不创建这个对象，直接拆成几个局部变量（标量替换），也就不用回收。HotSpot 并没有实现把整个对象分配在栈上
+    sources:
+      - name: Java SE 21 虚拟机指南 · Java HotSpot Virtual Machine Performance Enhancements（逃逸分析）
+        url: https://docs.oracle.com/en/java/javase/21/vm/java-hotspot-virtual-machine-performance-enhancements.html
+      - name: Java SE 21 GC 调优指南 · Garbage-First (G1) Garbage Collector（Humongous Objects）
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html
+      - name: 《深入理解 Java 虚拟机》第 3 版 · 第 2 章 Java 内存区域与内存溢出异常
+
+  # ---- 垃圾回收 ----
+  - slug: jvm.object-liveness
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: jvm.gc
+    type: MECHANISM
+    title: JVM 怎么判断一个对象可以回收？哪些对象是 GC Roots？
+    summary: |
+      - 引用计数：给对象记被引用的次数，变成 0 就回收。实现简单，但两个对象互相引用时永远不会变成 0，所以主流的 JVM 不用它
+      - 可达性分析：从一组叫 GC Roots 的对象出发，沿着引用往下找，找不到的就可以回收；互相引用但外面没人用的也能回收
+      - 常见的 GC Roots：正在执行的方法里的局部变量和参数、静态变量和常量引用的对象、native 方法引用的对象、被 synchronized 锁住的对象
+      - 只回收新生代时，老年代里指向新生代的引用也要算进来。为了不扫描整个老年代，用记忆集（常见的实现是卡表）记下哪些地方有这种跨代引用
+      - 对象如果重写了 finalize，回收前会执行一次，可能又变得可达；但执行的时机不确定，JDK 9 起已经废弃，释放资源要用 try-with-resources
+      - 类的信息也能回收，条件严格得多：它的实例都回收了，加载它的类加载器也回收了，它的 Class 对象也没有被引用
+    sources:
+      - name: 《深入理解 Java 虚拟机》第 3 版 · 第 3 章 垃圾收集器与内存分配策略
+      - name: Java SE 21 GC 调优指南 · Garbage Collector Implementation
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-collector-implementation1.html
+      - name: JEP 421 · Deprecate Finalization for Removal
+        url: https://openjdk.org/jeps/421
+  - slug: jvm.gc-algorithms
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: jvm.gc
+    type: COMPARISON
+    title: 垃圾回收算法有哪些？为什么要分代？
+    summary: |
+      - 标记-清除：标记出存活的对象，清掉其余的。不用移动对象，但会留下不连续的碎片，之后可能放不下大对象
+      - 标记-复制：把存活的对象复制到另一块空间，再把原来的整块清空。没有碎片，存活的越少越快，代价是要留出一块空间
+      - 标记-整理：标记之后，把存活的对象往一端移动，再清掉剩下的。没有碎片，也不用留空间，但移动对象、更新引用比较慢
+      - 为什么分代：大多数对象很快就没用了，熬过几次回收的往往会活很久。分开放，就能各自选合适的算法，也不用每次都扫描整个堆
+      - 新生代存活的少，用标记-复制：分成一个 Eden 和两个 Survivor（默认 8:1:1），总有一个 Survivor 空着，回收时把 Eden 和另一个 Survivor 里存活的复制过去
+      - 老年代存活的多，复制不划算，一般用标记-整理或标记-清除
+    sources:
+      - name: Java SE 21 GC 调优指南 · Garbage Collector Implementation（分代）
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-collector-implementation1.html
+      - name: 《深入理解 Java 虚拟机》第 3 版 · 第 3 章 垃圾收集器与内存分配策略
+  - slug: jvm.promotion-and-full-gc
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: jvm.gc
+    type: MECHANISM
+    title: 对象什么时候进入老年代？什么情况会触发 Full GC？
+    summary: |
+      - 年龄到了：对象每熬过一次 Minor GC，年龄加 1，到了阈值就进入老年代。阈值最大是 15，因为对象头里只用 4 位记录年龄；G1、Parallel 默认就是 15
+      - 提前进入：Survivor 里某个年龄及以下的对象，加起来超过 Survivor 的一半时，到这个年龄的就直接进老年代；Survivor 放不下的也会进去
+      - 大对象直接进入老年代，如 G1 里不小于半个 Region 的对象
+      - Minor GC 在 Eden 满了时触发，只回收新生代，次数多但很快；Full GC 回收整个堆和方法区，停顿长，应该尽量避免
+      - 触发 Full GC 的常见原因：老年代空间不足，或者判断它放不下将要晋升的对象；元空间不够；调用了 System.gc()；用 jmap 只导出存活的对象
+      - G1 平时用 Mixed GC 一点点回收老年代，只有跟不上分配的速度时，才会退化成 Full GC
+    sources:
+      - name: Java SE 21 GC 调优指南 · Garbage-First (G1) Garbage Collector
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html
+      - name: Java SE 21 GC 调优指南 · Garbage-First Garbage Collector Tuning（Full GC 的原因）
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-garbage-collector-tuning.html
+      - name: 《深入理解 Java 虚拟机》第 3 版 · 第 3 章 垃圾收集器与内存分配策略
+  - slug: jvm.reference-types
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: jvm.gc
+    type: COMPARISON
+    title: 强引用、软引用、弱引用、虚引用有什么区别？
+    summary: |
+      - 强引用：平时 new 出来赋给变量的就是。只要还能访问到，对象就不会被回收，宁可抛出 OutOfMemoryError
+      - 软引用（SoftReference）：内存不够时才回收，保证在抛出 OutOfMemoryError 之前清掉，适合做缓存
+      - 弱引用（WeakReference）：只剩弱引用的对象，下一次 GC 发现它就会回收，不管内存够不够；WeakHashMap 的键、ThreadLocalMap 的键用的就是它
+      - 虚引用（PhantomReference）：get 永远返回 null，也不影响对象回收，只用来在对象被回收后得到通知
+      - 引用队列（ReferenceQueue）：对象被回收后，它的引用会放进队列，程序取出来做清理；软引用、弱引用可以不配队列，虚引用一定要配才有用
+      - 虚引用的典型用途是释放堆外内存：DirectByteBuffer 被回收后，由基于虚引用的 Cleaner 释放它占用的本地内存
+    sources:
+      - name: Java SE 21 API · java.lang.ref
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ref/package-summary.html
+      - name: Java SE 21 API · SoftReference
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ref/SoftReference.html
+      - name: Java SE 21 API · PhantomReference
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ref/PhantomReference.html
+
+  # ---- 垃圾收集器 ----
+  - slug: jvm.collector-types
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: jvm.collectors
+    type: COMPARISON
+    title: 常见的垃圾收集器有哪些？怎么选？
+    summary: |
+      - Serial：只用一个线程回收，全程暂停用户线程。简单、占用少，适合单核机器或者很小的堆
+      - Parallel：多个线程一起回收，同样全程暂停，目标是吞吐量高，适合后台计算；JDK 8 默认用它
+      - CMS：目标是停顿短，老年代的标记和清除大部分和用户线程同时进行，但会产生碎片。JDK 9 废弃，JDK 14 移除，只有老项目里还有
+      - G1：把堆分成很多大小相等的 Region，优先回收垃圾最多的，可以设置期望的停顿时间（默认 200 毫秒）；JDK 9 起默认用它
+      - ZGC：几乎全程和用户线程同时进行，停顿不到 1 毫秒，堆变大也不会变长，代价是吞吐量低一些；JDK 15 起正式可用，JDK 21 起支持分代
+      - 怎么选：先用默认的 G1；更看重吞吐量、能接受较长停顿的用 Parallel；堆很大或者对延迟很敏感的用 ZGC；很小的应用用 Serial
+    sources:
+      - name: Java SE 21 GC 调优指南 · Available Collectors
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+      - name: JEP 248 · Make G1 the Default Garbage Collector
+        url: https://openjdk.org/jeps/248
+      - name: JEP 363 · Remove the Concurrent Mark Sweep (CMS) Garbage Collector
+        url: https://openjdk.org/jeps/363
+      - name: JEP 377 · ZGC：A Scalable Low-Latency Garbage Collector (Production)
+        url: https://openjdk.org/jeps/377
+  - slug: jvm.cms-vs-g1
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: jvm.collectors
+    type: COMPARISON
+    title: CMS 和 G1 有什么区别？
+    summary: |
+      - 内存布局：CMS 只负责老年代，要和新生代的收集器（ParNew）配合，两代是连续的两大块；G1 管整个堆，把它分成很多 Region，每个 Region 可以充当 Eden、Survivor 或老年代
+      - 算法：CMS 用标记-清除，会有碎片，碎片太多时要做一次很慢的 Full GC；G1 从整体看是标记-整理，从两个 Region 之间看是标记-复制，不会留下碎片
+      - 停顿：CMS 只能尽量缩短停顿；G1 可以设置期望的停顿时间，每次只挑回收收益最高的一部分 Region，尽量不超过它
+      - CMS 的过程：初始标记（暂停）、并发标记、重新标记（暂停）、并发清除
+      - G1 的过程：平时只回收新生代；老年代占用到了阈值就开始并发标记，标记完用几次 Mixed GC，同时回收新生代和一部分老年代
+      - G1 要维护更多的记忆集，额外占用的内存比 CMS 多；但 CMS 在 JDK 14 已经移除，新项目不用再考虑它
+    sources:
+      - name: Java SE 21 GC 调优指南 · Garbage-First (G1) Garbage Collector
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html
+      - name: JEP 363 · Remove the Concurrent Mark Sweep (CMS) Garbage Collector
+        url: https://openjdk.org/jeps/363
+      - name: 《深入理解 Java 虚拟机》第 3 版 · 第 3 章 垃圾收集器与内存分配策略
+  - slug: jvm.tri-color-marking
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: jvm.collectors
+    type: MECHANISM
+    title: 三色标记是什么？并发标记为什么还需要暂停用户线程？
+    summary: |
+      - 标记时把对象分成三种：白色是还没访问到；灰色是自己访问到了，引用的对象还没看完；黑色是自己和引用的对象都看完了。结束时仍是白色的就是垃圾
+      - 并发标记时用户线程还在改引用。标记之后才变成垃圾的对象（浮动垃圾）这次回收不掉，留到下次，问题不大
+      - 危险的是漏标：黑色对象新引用了一个白色对象，同时灰色对象到它的引用断开了，它就不会再被扫描到，会被误当成垃圾回收
+      - 解决漏标：CMS 用增量更新，记下黑色对象新增的引用，之后再扫描一遍；G1 用原始快照（SATB），记下被删掉的引用，标记开始时活着的对象这次都当作存活。两者都靠写屏障记录
+      - 为什么还要暂停：初始标记要得到一份准确的 GC Roots，只看它们直接引用的对象，很快；重新标记要处理并发期间改过的引用，不停下来就永远处理不完
+      - 暂停要等所有线程都走到安全点（如方法返回、循环跳转的位置）才能开始，有一个线程迟迟走不到，停顿就会变长
+    sources:
+      - name: 《深入理解 Java 虚拟机》第 3 版 · 第 3 章 垃圾收集器与内存分配策略（并发的可达性分析、安全点）
+      - name: Java SE 21 GC 调优指南 · Garbage-First (G1) Garbage Collector（Snapshot-At-The-Beginning）
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html
+
+  # ---- 类加载 ----
+  - slug: jvm.class-loading-process
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: jvm.class-loading
+    type: MECHANISM
+    title: 类加载的过程是怎样的？
+    summary: |
+      - 加载：按类的全名找到字节码读进来，在方法区生成类的信息，并在堆里创建一个代表它的 Class 对象
+      - 验证：检查字节码的格式和内容是否合法，不会危害虚拟机
+      - 准备：给静态变量分配内存并设成零值，如 static int x = 5，这一步之后 x 是 0，不是 5
+      - 解析：把常量池里用名字表示的引用（符号引用）换成能直接定位到目标的引用（直接引用），可以推迟到第一次用到时再做。验证、准备、解析合起来叫链接
+      - 初始化：先初始化父类，再按代码里的顺序执行静态变量的赋值和静态代码块；JVM 保证多个线程同时用到时也只执行一次
+      - 什么时候初始化：第一次创建对象、调用静态方法、读写静态变量、Class.forName 时；只是定义数组、读取编译期常量、用 loadClass 加载，都不会初始化
+    sources:
+      - name: Java 虚拟机规范（SE 21）· 第 5 章 Loading, Linking, and Initializing
+        url: https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html
+      - name: Java 语言规范（SE 21）· 12.4 Initialization of Classes and Interfaces
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html
+  - slug: jvm.parent-delegation
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: jvm.class-loading
+    type: MECHANISM
+    title: 双亲委派是什么？为什么要这样设计？怎么打破？
+    summary: |
+      - 类加载器有三层：启动类加载器加载最核心的类（如 java.lang 下的），平台类加载器加载 JDK 的其他类，应用类加载器加载 classpath 上的类。JDK 8 及以前，中间那层叫扩展类加载器
+      - 双亲委派：收到加载请求时，先交给父加载器，一层层往上，父加载器找不到，自己才去加载。这里的“父”是持有引用，不是继承
+      - 好处是安全：自己写一个 java.lang.String，加载到的仍然是 JDK 里的那个，核心的类不会被替换
+      - 好处是不重复：同一个类只会由一个加载器加载。JVM 判断两个类是否相同，除了全名还要看加载器，同一个 class 文件被两个加载器加载，就是两个不同的类
+      - 怎么打破：委派的逻辑写在 ClassLoader 的 loadClass 里。自定义加载器一般只重写 findClass，保留委派；要打破就重写 loadClass
+      - 打破的例子：Tomcat 让每个应用先加载自己目录里的类，不同应用就能用同一个库的不同版本；JDBC 这类 SPI 由 JDK 的类去加载第三方的实现，靠线程上下文类加载器
+    sources:
+      - name: Java SE 21 API · ClassLoader
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ClassLoader.html
+      - name: JEP 261 · Module System（扩展类加载器换成平台类加载器）
+        url: https://openjdk.org/jeps/261
+      - name: Apache Tomcat 11 · Class Loader How-To
+        url: https://tomcat.apache.org/tomcat-11.0-doc/class-loader-howto.html
+
+  # ---- 调优与排查 ----
+  - slug: jvm.oom
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: jvm.tuning
+    type: TROUBLESHOOTING
+    title: 内存溢出和内存泄漏有什么区别？线上 OOM 怎么排查？
+    summary: |
+      - 内存溢出（OOM）是需要的内存超过了能给的；内存泄漏是已经用不到的对象还被引用着，回收不掉，越积越多，最后也会导致溢出
+      - 先看报错信息，判断是哪里不够：Java heap space 是堆，Metaspace 是加载的类太多，direct buffer memory 是堆外内存，unable to create native thread 是线程太多
+      - 留下现场：启动时加上 -XX:+HeapDumpOnOutOfMemoryError 和 -XX:HeapDumpPath，溢出时自动导出堆转储；没加而进程还在的，用 jmap 或 jcmd 导出，导出时应用会停顿，最好先把流量切走
+      - 分析：用 MAT 打开堆转储，看哪类对象占得最多，再看它到 GC Roots 的引用链，找到是谁一直引用着它
+      - 常见原因：一次查出太多数据；静态集合或本地缓存只加不删；线程池里的 ThreadLocal 用完没有 remove；连接、流没有关闭
+      - 处理：是泄漏就改代码；确实需要这么多内存，再调大 -Xmx。要先重启恢复服务时，别忘了先保存堆转储和日志
+    sources:
+      - name: Java SE 21 故障排查指南 · Troubleshoot Memory Leaks
+        url: https://docs.oracle.com/en/java/javase/21/troubleshoot/troubleshooting-memory-leaks.html
+      - name: Java SE 21 · java 命令（HeapDumpOnOutOfMemoryError）
+        url: https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html
+      - name: Eclipse Memory Analyzer 文档
+        url: https://help.eclipse.org/latest/topic/org.eclipse.mat.ui.help/welcome.html
+  - slug: jvm.high-cpu
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: jvm.tuning
+    type: TROUBLESHOOTING
+    title: Java 服务 CPU 飙高，怎么排查？
+    summary: |
+      - 找进程：用 top 看哪个进程的 CPU 高，确认是这个 Java 服务
+      - 找线程：用 top -Hp 加进程号，记下 CPU 最高的线程号
+      - 看它在做什么：用 jstack 加进程号导出线程栈，找到 nid 和线程号对应的那个线程，看它停在哪行代码。JDK 17 等老版本的 nid 是十六进制，要先把线程号转成十六进制；JDK 21 里直接是十进制
+      - 隔几秒再导出一次，连续几次都停在同一个地方才可疑；也可以用 Arthas 的 thread -n 3，直接列出最忙的三个线程
+      - 是业务线程时，常见的原因有死循环、正则回溯、大量的计算或序列化、抢锁时不断自旋
+      - 是 GC 线程时，说明在频繁回收，用 jstat -gcutil 确认后转去查内存；线程太多、上下文切换频繁也会让 CPU 升高
+    sources:
+      - name: Java SE 21 · jstack 命令
+        url: https://docs.oracle.com/en/java/javase/21/docs/specs/man/jstack.html
+      - name: Java SE 21 · jstat 命令
+        url: https://docs.oracle.com/en/java/javase/21/docs/specs/man/jstat.html
+      - name: Arthas 文档 · thread
+        url: https://arthas.aliyun.com/doc/thread.html
+  - slug: jvm.frequent-full-gc
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: jvm.tuning
+    type: TROUBLESHOOTING
+    title: 频繁 Full GC 怎么排查？
+    summary: |
+      - 先确认情况：看 GC 日志，或者用 jstat -gcutil 每秒看一次，关注 Full GC 的次数、耗时，以及每次之后老年代降到多少
+      - 回收后老年代还是很满：多半是内存泄漏，或者堆确实太小；导出堆转储，看是什么对象占着
+      - 回收后降得很多，很快又满：不该进老年代的对象进去了，常见的是一次加载大量数据、大对象多、Survivor 太小放不下
+      - 老年代不满也触发：看日志里写的原因，可能是元空间不够（动态生成的类太多）、代码里调用了 System.gc()、有人用 jmap 只导出或统计存活的对象
+      - G1 里出现 Full GC，说明并发回收跟不上分配：可以加大堆、让并发标记早点开始，或者减少大对象
+      - 处理时先改代码，如分页查询、限制缓存的大小、不要一次读入整个大文件；再调参数，改完用同样的指标对比
+    sources:
+      - name: Java SE 21 GC 调优指南 · Garbage-First Garbage Collector Tuning
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-garbage-collector-tuning.html
+      - name: Java SE 21 · jstat 命令
+        url: https://docs.oracle.com/en/java/javase/21/docs/specs/man/jstat.html
+  - slug: jvm.tuning-parameters
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: jvm.tuning
+    type: ENUMERATION
+    title: 常用的 JVM 参数有哪些？一般怎么调优？
+    summary: |
+      - 堆：-Xms 是初始大小，-Xmx 是最大值，线上一般设成一样，避免运行中反复伸缩；不设时，最大是物理内存的四分之一。容器里可以用 -XX:MaxRAMPercentage 按比例设
+      - 其他区域：-Xss 是每个线程的栈大小，-XX:MaxMetaspaceSize 是元空间的上限（默认不限制），-XX:MaxDirectMemorySize 是堆外内存的上限
+      - 收集器：用 -XX:+UseG1GC、-XX:+UseZGC 这样的参数选择，-XX:MaxGCPauseMillis 设置期望的最大停顿
+      - 排查用的：-XX:+HeapDumpOnOutOfMemoryError 在溢出时导出堆转储；GC 日志从 JDK 9 起用 -Xlog:gc*，JDK 8 用 -XX:+PrintGCDetails 和 -Xloggc
+      - 怎么调：先定目标，是停顿短还是吞吐量高；再看 GC 日志和监控，找到瓶颈；一次只改一个参数，压测对比有效果再上线
+      - 大多数问题先查代码和堆的大小，其他参数用默认的就够了；用 G1 时不要用 -Xmn 固定新生代的大小，否则它没法按停顿目标自己调整
+    sources:
+      - name: Java SE 21 · java 命令
+        url: https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html
+      - name: Java SE 21 GC 调优指南 · Ergonomics（默认的堆大小和收集器）
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/ergonomics1.html
+      - name: Java SE 21 GC 调优指南 · Garbage-First Garbage Collector Tuning
+        url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-garbage-collector-tuning.html
+      - name: JEP 158 · Unified JVM Logging
+        url: https://openjdk.org/jeps/158
