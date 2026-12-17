@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.regex.Pattern;
@@ -47,6 +48,8 @@ public class UserService {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final boolean registrationOpen;
+    /** 注册要填的邀请码，没有配置时为 null，表示不需要（#194） */
+    private final String inviteCode;
     /**
      * 用户名不存在时也拿它比对一次，让“用户不存在”和“密码错误”花的时间一样，
      * 不让人通过响应快慢试探哪些用户名已经注册。
@@ -55,13 +58,15 @@ public class UserService {
 
     public UserService(UserMapper userMapper, UserSettingsService settingsService, PasswordEncoder passwordEncoder,
                        TransactionTemplate transactionTemplate, Clock clock,
-                       @Value("${wengu.auth.allow-registration}") boolean registrationOpen) {
+                       @Value("${wengu.auth.allow-registration}") boolean registrationOpen,
+                       @Value("${wengu.auth.invite-code}") String inviteCode) {
         this.userMapper = userMapper;
         this.settingsService = settingsService;
         this.passwordEncoder = passwordEncoder;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
         this.registrationOpen = registrationOpen;
+        this.inviteCode = inviteCode.isBlank() ? null : inviteCode.strip();
         this.dummyHash = passwordEncoder.encode("not-a-real-password");
     }
 
@@ -69,15 +74,23 @@ public class UserService {
         return registrationOpen;
     }
 
+    public boolean inviteRequired() {
+        return inviteCode != null;
+    }
+
     /**
      * 注册，同时写入默认设置。用户和设置在一个事务中，不会出现有用户没设置的情况。
      *
-     * @throws BusinessException 注册已关闭时为 REGISTRATION_CLOSED；用户名或密码不合规时为 BAD_REQUEST；
-     *                           用户名已被使用时为 USERNAME_TAKEN
+     * @throws BusinessException 注册已关闭时为 REGISTRATION_CLOSED；邀请码不对时为 INVITE_CODE_INVALID；
+     *                           用户名或密码不合规时为 BAD_REQUEST；用户名已被使用时为 USERNAME_TAKEN
      */
     public LoginUser register(RegisterRequest request) {
         if (!registrationOpen) {
             throw new BusinessException(ErrorCode.REGISTRATION_CLOSED);
+        }
+        // 放在其他检查前面：没有邀请码的人，连“用户名已被使用”也试探不出来
+        if (!invited(request.inviteCode())) {
+            throw new BusinessException(ErrorCode.INVITE_CODE_INVALID);
         }
         String username = validUsername(request.username());
         String password = validPassword(request.password());
@@ -133,6 +146,12 @@ public class UserService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userMapper.updateById(user);
         log.info("用户修改了密码: id={}", userId);
+    }
+
+    /** 不需要邀请码时都算对。比较花的时间和内容无关，不让人从响应快慢里一位一位试出来。 */
+    private boolean invited(String code) {
+        return inviteCode == null || code != null && MessageDigest.isEqual(
+                inviteCode.getBytes(StandardCharsets.UTF_8), code.strip().getBytes(StandardCharsets.UTF_8));
     }
 
     private static String validUsername(String username) {

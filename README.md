@@ -84,6 +84,9 @@ cd backend
 | `WENGU_REDIS_HOST` / `WENGU_REDIS_PORT` | Redis 地址，保存登录状态 | `localhost` / `6380` |
 | `WENGU_TIMEZONE` | 注册时读不到浏览器时区（或不合法）时使用的时区，以后可以在设置中修改 | `Asia/Shanghai` |
 | `WENGU_ALLOW_REGISTRATION` | 是否开放注册 | `true` |
+| `WENGU_INVITE_CODE` | 注册时要填的邀请码，不填就不需要 | 空 |
+| `WENGU_CONTENT_SHOW_DRAFTS` | 是否显示还没有人工审核的官方题 | `true` |
+| `WENGU_ICP_NUMBER` | 显示在登录页等页面底部的 ICP 备案号，不填就不显示 | 空 |
 
 ### 前端
 
@@ -104,6 +107,7 @@ npm run build   # 类型检查并打包到 frontend/dist
 
 1. 保持 `WENGU_ALLOW_REGISTRATION` 为默认的 `true`，启动后注册自己的账号
 2. 不打算让别人注册的话，把它设为 `false` 后重启。已有的账号照常登录，注册页显示“暂未开放注册”
+3. 只想让认识的人注册的话，保持开放，再设置 `WENGU_INVITE_CODE`，把 `https://你的地址/register?code=邀请码` 发给他们，打开后邀请码已经填好。所有人用同一个码，想换就改掉后重启，已经注册的人不受影响
 
 登录状态保存在 Redis 中，30 天不使用才会失效；后端重启后不用重新登录，关闭浏览器后也不用。
 

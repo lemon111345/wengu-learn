@@ -63,7 +63,7 @@ class TemplateUpdateControllerTest {
         String username = "tu" + UUID.randomUUID().toString().substring(0, 8);
         MockHttpSession login = (MockHttpSession) mockMvc.perform(post("/api/auth/register").with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonMapper.writeValueAsString(new RegisterRequest(username, "correct-horse-1", null))))
+                        .content(jsonMapper.writeValueAsString(new RegisterRequest(username, "correct-horse-1", null, null))))
                 .andExpect(status().isOk())
                 .andReturn().getRequest().getSession(false);
         long userId = jdbc.queryForObject("SELECT id FROM `user` WHERE username = ?", Long.class, username);

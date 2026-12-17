@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { fetchRegistration, register } from '@/api/auth'
 import { ApiError } from '@/api/http'
 import { setCurrentUser } from '@/auth/session'
@@ -8,17 +8,29 @@ import FormField from '@/components/FormField.vue'
 import AuthPage from './AuthPage.vue'
 import { checkPassword, checkUsername } from './validation'
 
+const route = useRoute()
 const router = useRouter()
 
+// 发给朋友的链接可以带上邀请码：/register?code=…，打开后自动填好
+const linkCode = typeof route.query.code === 'string' ? route.query.code : ''
 // 注册是否开放；查询完成前为 null，不显示表单，免得注册关闭时表单闪一下
 const open = ref<boolean | null>(null)
-const form = reactive({ username: '', password: '', confirm: '' })
-const errors = reactive<{ username?: string; password?: string; confirm?: string; form?: string }>({})
+const inviteRequired = ref(false)
+const form = reactive({ inviteCode: linkCode, username: '', password: '', confirm: '' })
+const errors = reactive<{
+  inviteCode?: string
+  username?: string
+  password?: string
+  confirm?: string
+  form?: string
+}>({})
 const submitting = ref(false)
 
 onMounted(async () => {
   try {
-    open.value = (await fetchRegistration()).open
+    const registration = await fetchRegistration()
+    inviteRequired.value = registration.inviteRequired
+    open.value = registration.open
   } catch {
     // 查不到时照常显示表单，提交时会显示原因
     open.value = true
@@ -26,11 +38,12 @@ onMounted(async () => {
 })
 
 function validate() {
+  errors.inviteCode = inviteRequired.value && form.inviteCode.trim() === '' ? '请输入邀请码' : undefined
   errors.username = checkUsername(form.username)
   errors.password = checkPassword(form.password)
   errors.confirm = form.confirm === form.password ? undefined : '两次输入的密码不一致'
   errors.form = undefined
-  return !errors.username && !errors.password && !errors.confirm
+  return !errors.inviteCode && !errors.username && !errors.password && !errors.confirm
 }
 
 async function onSubmit() {
@@ -44,6 +57,7 @@ async function onSubmit() {
       password: form.password,
       // 浏览器的时区静默提交，界面上不提示（ui.md 5.1）
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      inviteCode: form.inviteCode.trim() || undefined,
     })
     setCurrentUser(user)
     // 注册成功后进入今天页，新用户看到空状态
@@ -51,6 +65,10 @@ async function onSubmit() {
   } catch (e) {
     if (e instanceof ApiError && e.code === 'USERNAME_TAKEN') {
       errors.username = e.message
+    } else if (e instanceof ApiError && e.code === 'INVITE_CODE_INVALID') {
+      // 打开页面时没查到要邀请码的，这时才显示这一栏
+      inviteRequired.value = true
+      errors.inviteCode = e.message
     } else if (e instanceof ApiError && e.code === 'REGISTRATION_CLOSED') {
       open.value = false
     } else {
@@ -70,8 +88,16 @@ async function onSubmit() {
     :form-error="errors.form"
     @submit="onSubmit"
   >
+    <FormField v-if="inviteRequired" id="invite-code" label="邀请码" :error="errors.inviteCode">
+      <el-input id="invite-code" v-model="form.inviteCode" autocomplete="off" :autofocus="!linkCode" />
+    </FormField>
     <FormField id="username" label="用户名" :error="errors.username">
-      <el-input id="username" v-model="form.username" autocomplete="username" autofocus />
+      <el-input
+        id="username"
+        v-model="form.username"
+        autocomplete="username"
+        :autofocus="!inviteRequired || !!linkCode"
+      />
     </FormField>
     <FormField id="password" label="密码" hint="至少 8 位" :error="errors.password">
       <el-input id="password" v-model="form.password" type="password" autocomplete="new-password" />

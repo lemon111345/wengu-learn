@@ -72,7 +72,8 @@ class AuthControllerTest {
     void 注册开放时不需要登录就能查到() throws Exception {
         mockMvc.perform(get("/api/auth/registration"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.open").value(true));
+                .andExpect(jsonPath("$.data.open").value(true))
+                .andExpect(jsonPath("$.data.inviteRequired").value(false));
     }
 
     @Test
@@ -263,7 +264,7 @@ class AuthControllerTest {
 
         mockMvc.perform(post("/api/auth/register").cookie(token).header("X-XSRF-TOKEN", token.getValue())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonMapper.writeValueAsString(new RegisterRequest(newUsername(), PASSWORD, null))))
+                        .content(jsonMapper.writeValueAsString(new RegisterRequest(newUsername(), PASSWORD, null, null))))
                 .andExpect(status().isOk());
     }
 
@@ -331,7 +332,7 @@ class AuthControllerTest {
     private ResultActions register(String username, String password, String timezone) throws Exception {
         return mockMvc.perform(post("/api/auth/register").with(csrfToken())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(jsonMapper.writeValueAsString(new RegisterRequest(username, password, timezone))));
+                .content(jsonMapper.writeValueAsString(new RegisterRequest(username, password, timezone, null))));
     }
 
     /** 注册一个新用户，返回已登录的 Session。 */

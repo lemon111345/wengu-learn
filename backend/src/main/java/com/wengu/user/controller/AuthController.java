@@ -37,7 +37,7 @@ public class AuthController {
     /** 注册是否开放，不需要登录。 */
     @GetMapping("/registration")
     public Result<RegistrationStatus> registration() {
-        return Result.ok(new RegistrationStatus(userService.registrationOpen()));
+        return Result.ok(new RegistrationStatus(userService.registrationOpen(), userService.inviteRequired()));
     }
 
     /** 注册后直接登录：注册页的按钮是“注册并开始”，接着进入今天页。 */

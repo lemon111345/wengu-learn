@@ -19,6 +19,8 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "请求被拒绝，请刷新页面重试"),
     /** 部署时用 WENGU_ALLOW_REGISTRATION 关闭了注册（决策 017） */
     REGISTRATION_CLOSED(HttpStatus.FORBIDDEN, "暂未开放注册"),
+    /** 部署时用 WENGU_INVITE_CODE 要求了邀请码，没填或填错（#194） */
+    INVITE_CODE_INVALID(HttpStatus.FORBIDDEN, "邀请码不对，请向邀请你的人确认"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "请求的资源不存在"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "不支持的请求方法"),
     /** 资源当前的状态不允许这个操作，如草稿还在抽取中时重试 */

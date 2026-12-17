@@ -54,6 +54,8 @@ wengu:
   auth:
     # 是否开放注册（决策 017）。默认开放，否则自部署的人注册不了第一个账号；注册完自己后可以关掉
     allow-registration: ${WENGU_ALLOW_REGISTRATION:true}
+    # 注册时要填的邀请码（#194）。默认为空，表示不需要
+    invite-code: ${WENGU_INVITE_CODE:}
   site:
     # ICP 备案号，显示在登录页等页面的底部（#192）。只有线上版需要，自部署不用填，不填就不显示
     icp-number: ${WENGU_ICP_NUMBER:}

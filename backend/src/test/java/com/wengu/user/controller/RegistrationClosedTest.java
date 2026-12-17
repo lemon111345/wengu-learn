@@ -52,7 +52,7 @@ class RegistrationClosedTest {
         mockMvc.perform(post("/api/auth/register").with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(
-                                new RegisterRequest("newcomer", "correct-horse-1", null))))
+                                new RegisterRequest("newcomer", "correct-horse-1", null, null))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("REGISTRATION_CLOSED"))
                 .andExpect(jsonPath("$.message").value("暂未开放注册"));
