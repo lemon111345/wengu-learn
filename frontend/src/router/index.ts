@@ -35,6 +35,8 @@ const router = createRouter({
         { path: 'skills', component: () => import('@/views/skills/SkillsView.vue') },
         // 加入官方题（#144）：两段，不会被下面的技能详情当成技能 slug
         { path: 'skills/adoptions/:id', component: () => import('@/views/skills/AdoptView.vue'), props: true },
+        // 官方题有更新（#189）：updates 是保留字，不会有叫这个名字的技能
+        { path: 'skills/updates', component: () => import('@/views/skills/UpdatesView.vue') },
         { path: 'skills/:slug', component: () => import('@/views/skills/SkillDetailView.vue'), props: true },
         { path: 'answers', component: () => import('@/views/answers/AnswersView.vue') },
         // 问答记录：id 是学习会话，没有 id 时只显示列表（决策 043）

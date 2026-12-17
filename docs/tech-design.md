@@ -440,7 +440,7 @@ M0 用 30 道样本题验证，人工修改约 12%，达到验收标准；抽取
 | 分技能 | `POST /api/knowledge-points/skill-classification` 开始给还没分的知识点分技能，立刻返回；`GET` 同一个地址查进度 `{unclassified, running, error, topicUnclassified}`，每 3 秒轮询。同一个任务先分技能、再分主题（#157）。确认草稿、改了技能没选主题时也会自动开始。后端已实现（#140、#157，决策 049、057、058） | 知识库、技能 |
 | 不考虑 / 恢复技能 | `POST /api/skills/{slug}/ignore`、`/restore`，只能是官方技能，其他的 404；写进 user_settings，后端已实现（#141，决策 049、059） | 技能 |
 | 知识库列表和详情补充 | 列表按技能筛选，参数 `skill` 取官方技能的 slug、`project`、`other`、`unclassified`；列表项和详情返回 `skill`，详情另有 `skillSource`，编辑时能改，后端已实现（#140，决策 049、057）。详情另有 `topic`（主题 slug、`none`、`unclassified`，没有主题时为 null）和 `topicSource`，编辑时能改，后端已实现（#157，决策 056、058） | 知识库 |
-| 官方题有更新 | `GET /api/template-updates`：加入过、之后官方又改了要点的题，每道带官方现在的内容 `template`、每一版改了什么 `changes`、用户自己的内容和默认的处理 `suggested`；`POST /api/template-updates/confirm`，`{items: [{kpId, version, decision: REPLACE / KEEP}]}`，对不上现在的情况返回 409。后端已实现，页面待做（#189，[决策 064](./decisions/064-官方题有更新时提示.md)） | 今天、技能 |
+| 官方题有更新 | `GET /api/template-updates`：加入过、之后官方又改了要点的题，每道带官方现在的内容 `template`、每一版改了什么 `changes`、用户自己的内容和默认的处理 `suggested`；`POST /api/template-updates/confirm`，`{items: [{kpId, version, decision: REPLACE / KEEP}]}`，对不上现在的情况返回 409。已实现，页面见 ui.md 5.14“官方题有更新”（#189，[决策 064](./decisions/064-官方题有更新时提示.md)） | 今天、技能 |
 | 加入官方题 | `POST /api/template-adoptions`，`{skill}`，不传是必会清单：后台判断哪些已经有了，立刻返回；`GET /api/template-adoptions/{id}` 轮询，分成 `matched`（默认关联）和 `added`（默认加入）两组，每道带最接近的知识点 `existing` 和它没点到的要点 `missing`；`GET /api/template-adoptions` 取没确认的；`POST /api/template-adoptions/{id}/confirm`，`{decisions: {slug: LINKED / ADDED / SKIPPED}}` 只写改过的，结果过时返回 409。已实现，页面见 ui.md 5.14“加入核心题”（#144，决策 061） | 技能 |
 
 ## 待补充

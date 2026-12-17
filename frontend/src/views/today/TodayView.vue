@@ -6,6 +6,7 @@ import { fetchDrafts, type DraftSummary } from '@/api/drafts'
 import { ElMessage } from 'element-plus'
 import { markKnownKnowledgePoints, resumeKnowledgePoints } from '@/api/knowledgePoints'
 import { fetchTodayPlan, type PlanItem, type TodayPlan } from '@/api/plan'
+import { fetchTemplateUpdates } from '@/api/templateUpdates'
 import PageHeader from '@/components/PageHeader.vue'
 import UndoToast from '@/components/UndoToast.vue'
 import { useShortcut } from '@/shortcuts/useShortcut'
@@ -24,13 +25,19 @@ const router = useRouter()
 
 const plan = ref<TodayPlan | null>(null)
 const drafts = ref<DraftSummary[]>([])
+/** 几道加入过的官方题改了要点（#189） */
+const updates = ref(0)
 // 计划取不到时的提示；为 null 表示没有出错
 const loadError = ref<string | null>(null)
 
 async function load() {
   loadError.value = null
-  // 草稿列表只用于提示条，取不到时不影响计划的显示
-  const [planResult, draftsResult] = await Promise.allSettled([fetchTodayPlan(), fetchDrafts()])
+  // 草稿列表和官方题的更新只用于提示条，取不到时不影响计划的显示
+  const [planResult, draftsResult, updatesResult] = await Promise.allSettled([
+    fetchTodayPlan(),
+    fetchDrafts(),
+    fetchTemplateUpdates(),
+  ])
   if (planResult.status === 'fulfilled') {
     plan.value = planResult.value
   } else {
@@ -38,6 +45,7 @@ async function load() {
     loadError.value = e instanceof ApiError ? e.message : '今天的计划没有加载出来，请重试'
   }
   drafts.value = draftsResult.status === 'fulfilled' ? draftsResult.value : []
+  updates.value = updatesResult.status === 'fulfilled' ? updatesResult.value.length : 0
 }
 
 onMounted(load)
@@ -134,7 +142,7 @@ async function undoKnown() {
         <label for="ask-start">从一个问题开始</label>
         <AskInput id="ask-start" />
       </section>
-      <PendingBanner :drafts="drafts" />
+      <PendingBanner :drafts="drafts" :updates="updates" />
       <div class="lists">
         <PlanList
           class="new-list"

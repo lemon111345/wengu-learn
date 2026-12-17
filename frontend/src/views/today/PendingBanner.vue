@@ -1,10 +1,17 @@
 <script setup lang="ts">
-// 待处理的提示条（ui.md 5.2、第 7 节）：等你确认的导入结果、抽取失败的导入。
+// 待处理的提示条（ui.md 5.2、第 7 节）：等你确认的导入结果、抽取失败的导入、有更新的官方题（#189）。
 // 候选知识点由 #31 加进草稿列表后，在这里一起显示
 import { computed } from 'vue'
 import type { DraftSummary } from '@/api/drafts'
 
-const props = defineProps<{ drafts: DraftSummary[] }>()
+const props = withDefaults(
+  defineProps<{
+    drafts: DraftSummary[]
+    /** 几道加入过的官方题改了要点 */
+    updates?: number
+  }>(),
+  { updates: 0 },
+)
 
 // 只有一份时直接去那份草稿，多份时去导入页的“最近导入”列表
 function target(drafts: DraftSummary[]) {
@@ -33,6 +40,9 @@ const notices = computed(() => {
   }
   if (failed.length > 0) {
     list.push({ key: 'failed', text: `有 ${failed.length} 份导入抽取失败，可以重试`, action: '去重试', to: target(failed) })
+  }
+  if (props.updates > 0) {
+    list.push({ key: 'updates', text: `${props.updates} 道官方题改了要点`, action: '去看看', to: '/skills/updates' })
   }
   return list
 })
