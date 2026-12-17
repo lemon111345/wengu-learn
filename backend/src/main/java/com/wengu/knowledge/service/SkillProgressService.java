@@ -288,7 +288,7 @@ public class SkillProgressService {
     private static SkillDetail.TemplateItem templateItem(Template template, Row row, Set<Long> placed) {
         return new SkillDetail.TemplateItem(template.slug(), template.title(),
                 KnowledgePointType.valueOf(template.type()), template.depth(), row == null ? null : item(row),
-                row != null && placed.contains(row.kp().getId()));
+                row != null && placed.contains(row.kp().getId()), template.status());
     }
 
     private static SkillDetail.Item item(Row row) {

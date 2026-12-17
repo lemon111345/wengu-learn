@@ -12,7 +12,7 @@ import { useShortcut } from '@/shortcuts/useShortcut'
 import { tierLabels } from '@/utils/labels'
 import AdoptEntry from './AdoptEntry.vue'
 import DetailSection from './DetailSection.vue'
-import { coreText, isEmpty, notAddedText } from './format'
+import { coreText, isEmpty, notAddedText, unreviewedText } from './format'
 import SkillBar from './SkillBar.vue'
 
 const props = defineProps<{ slug: string }>()
@@ -30,6 +30,9 @@ const empty = computed(() => {
   const d = detail.value
   return d !== null && isEmpty(d.progress) && d.sections.every((s) => s.templates.length === 0)
 })
+
+/** 官方题有没有人审核过（决策 061 第 8 节） */
+const unreviewed = computed(() => unreviewedText((detail.value?.sections ?? []).flatMap((s) => s.templates)))
 
 async function load() {
   const slug = props.slug
@@ -123,6 +126,7 @@ useShortcut('Escape', back)
           <p class="muted">
             {{ coreText(detail.core) }}<template v-if="detail.core.notAdded > 0">；{{ notAddedText(detail.core) }}</template>
           </p>
+          <p v-if="unreviewed" class="muted">{{ unreviewed }}</p>
           <AdoptEntry :skill="detail.slug" :not-added="detail.core.notAdded" label="加入核心题" />
         </section>
         <DetailSection v-for="section in detail.sections" :key="section.slug ?? ''" :section="section" />

@@ -38,10 +38,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * 技能页上的官方核心题和必会清单（#144，决策 061 第 7 节）。真实 MySQL，官方题用仓库里的 Redis 那一份（打开草稿开关）。
+ * 技能页上的官方核心题和必会清单（#144，决策 061 第 7 节）。真实 MySQL，官方题用仓库里的 Redis 那一份（草稿默认可见）。
  * 每个测试用一个新的用户 id。
  */
-@SpringBootTest(properties = "wengu.content.show-drafts=true")
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class SkillCoreProgressTest {
 
@@ -277,6 +277,8 @@ class SkillCoreProgressTest {
                 .containsExactly(tuple(MAIN, Depth.MAIN), tuple(DEEP, Depth.DEEP));
         // 标题和类型是官方题的，状态和跳转用自己那道的
         SkillDetail.TemplateItem main = template(section, MAIN);
+        // 有没有人审核过照官方题的状态返回，页面据此写明
+        assertThat(main.status()).isEqualTo(skillService.findTemplate(MAIN).orElseThrow().status());
         assertThat(main.title()).isEqualTo(skillService.findTemplate(MAIN).orElseThrow().title());
         assertThat(main.type()).isEqualTo(KnowledgePointType.COMPARISON);
         assertThat(main.kp()).isEqualTo(

@@ -114,6 +114,9 @@ export interface SkillItem {
 /** 官方题的深度（决策 056）：主问、追问是核心题，深挖只列出不计数 */
 export type Depth = 'MAIN' | 'FOLLOW_UP' | 'DEEP'
 
+/** 官方题的审核状态：DRAFT 还没有人工审核，REVIEWED 作者核对过，EXPERT_REVIEWED 有经验的工程师审过 */
+export type TemplateStatus = 'DRAFT' | 'REVIEWED' | 'EXPERT_REVIEWED'
+
 /** 一道官方题，始终在官方给它定的主题里 */
 export interface TemplateItem {
   slug: string
@@ -125,6 +128,7 @@ export interface TemplateItem {
   kp: SkillItem | null
   /** 对应的那道题就放在这一节、算在这一节的数量里。被你改到别处时为 false，它列在你放的那一节的 items 里 */
   inSection: boolean
+  status: TemplateStatus
 }
 
 export interface SkillSection {

@@ -51,10 +51,10 @@ public class SkillService {
     }
 
     /**
-     * @param showDrafts 草稿状态的官方题也给人看，作者本地写内容时打开（决策 061 第 2 节）
+     * @param showDrafts 还没有人工审核的官方题也给人看，默认打开（决策 061 第 8 节）
      */
     @Autowired
-    public SkillService(@Value("${wengu.content.show-drafts:false}") boolean showDrafts) {
+    public SkillService(@Value("${wengu.content.show-drafts}") boolean showDrafts) {
         this(SkillCatalogLoader.load(CONTENT_LOCATION), showDrafts);
     }
 

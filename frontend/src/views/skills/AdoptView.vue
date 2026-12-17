@@ -18,6 +18,7 @@ import {
 import PageHeader from '@/components/PageHeader.vue'
 import { modKeyLabel, useShortcut } from '@/shortcuts/useShortcut'
 import AdoptItemRow from './AdoptItem.vue'
+import { unreviewedText } from './format'
 
 /** 判断中每隔多久取一次：一个技能要十几秒 */
 const POLL_INTERVAL = 3000
@@ -71,6 +72,9 @@ const groups = computed(() =>
     { matched: false, title: '新加入', rows: rows.value.filter((r) => !r.matched) },
   ].filter((g) => g.rows.length > 0),
 )
+
+/** 官方题有没有人审核过（决策 061 第 8 节） */
+const unreviewed = computed(() => unreviewedText(rows.value.map((r) => r.item.template)))
 
 const count = (d: AdoptionDecision) => rows.value.filter((r) => r.decision === d).length
 
@@ -227,6 +231,7 @@ useShortcut('Mod+Enter', () => void confirm())
             {{ skillName }} 还没加入的 {{ rows.length }} 道核心题，和你在 {{ skillName }} 下的题对照过了。已经有的关联上，没有的新加入，每一道都能改。
           </template>
         </p>
+        <p v-if="unreviewed" class="muted">{{ unreviewed }}</p>
 
         <section v-for="group in groups" :key="String(group.matched)" class="group">
           <h2>{{ group.title }}<span class="muted">{{ group.rows.length }} 道</span></h2>
