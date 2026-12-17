@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 注册页和登录页共用的框架：左栏 + 右侧表单。表单字段由页面放进默认插槽
+import IcpFooter from '@/components/IcpFooter.vue'
 import AuthShowcase from './AuthShowcase.vue'
 
 defineProps<{
@@ -15,32 +16,42 @@ defineEmits<{ submit: [] }>()
 </script>
 
 <template>
-  <div class="auth-page">
-    <main class="main">
-      <div class="panel">
-        <h1>{{ title }}</h1>
-        <form v-if="submitLabel" class="form" novalidate @submit.prevent="$emit('submit')">
-          <slot />
-          <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
-          <el-button type="primary" native-type="submit" class="submit" :loading="submitting">
-            {{ submitLabel }}
-          </el-button>
-          <slot name="after-submit" />
-        </form>
-        <slot v-else name="closed" />
-        <p class="switch">
-          <slot name="switch" />
-        </p>
-      </div>
-    </main>
-    <AuthShowcase class="showcase" />
+  <div class="page">
+    <div class="auth-page">
+      <main class="main">
+        <div class="panel">
+          <h1>{{ title }}</h1>
+          <form v-if="submitLabel" class="form" novalidate @submit.prevent="$emit('submit')">
+            <slot />
+            <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+            <el-button type="primary" native-type="submit" class="submit" :loading="submitting">
+              {{ submitLabel }}
+            </el-button>
+            <slot name="after-submit" />
+          </form>
+          <slot v-else name="closed" />
+          <p class="switch">
+            <slot name="switch" />
+          </p>
+        </div>
+      </main>
+      <AuthShowcase class="showcase" />
+    </div>
+    <IcpFooter />
   </div>
 </template>
 
 <style scoped>
-.auth-page {
+/* 备案号在整页的最下面；没有备案号时，两栏仍然占满一屏 */
+.page {
   display: flex;
+  flex-direction: column;
   min-height: 100vh;
+}
+
+.auth-page {
+  flex: 1;
+  display: flex;
 }
 
 .showcase {

@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * 登录与鉴权（决策 017、022）：凭证是服务端 Session，浏览器只拿到一个 HttpOnly 的 Cookie。
  * <p>
- * 除了注册、登录和健康检查，所有接口都要求登录。没有登录时返回统一格式的 401，不跳转登录页：
+ * 除了注册、登录、健康检查和网站信息，所有接口都要求登录。没有登录时返回统一格式的 401，不跳转登录页：
  * 页面跳转由前端负责。
  * <p>
  * 这里不读用户表，所以放在 common；校验密码在 user 模块，通过后由 {@link com.wengu.common.context.LoginSession}
@@ -35,7 +35,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper jsonMapper) {
         http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/health", "/api/auth/registration").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/health", "/api/site", "/api/auth/registration")
+                        .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/logout")
                         .permitAll()
                         // 出错时 Spring Boot 转发到 /error 生成响应，不放开的话真正的错误会被 401 盖住
