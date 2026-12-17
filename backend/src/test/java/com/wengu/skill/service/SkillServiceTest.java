@@ -18,7 +18,7 @@ class SkillServiceTest {
 
     private static Template template(String skill, String slug, TemplateStatus status) {
         return new Template(skill, slug, 1, status, Depth.MAIN, skill + ".overview", "CONCEPT", slug + "？", "要点",
-                List.of(new TemplateSource("官方文档", null)));
+                List.of(new TemplateSource("官方文档", null)), List.of());
     }
 
     private static final List<Template> TEMPLATES = List.of(

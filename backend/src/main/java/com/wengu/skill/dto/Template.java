@@ -14,7 +14,8 @@ import java.util.List;
  * @param title   写成一个问题
  * @param summary 要点
  * @param sources 至少一个
+ * @param changes 从第 2 版起每版一句话，说明改了什么；第 1 版为空。已经加入的人靠它决定要不要换成新的（决策 064）
  */
 public record Template(String skill, String slug, int version, TemplateStatus status, Depth depth, String topic,
-                       String type, String title, String summary, List<TemplateSource> sources) {
+                       String type, String title, String summary, List<TemplateSource> sources, List<String> changes) {
 }

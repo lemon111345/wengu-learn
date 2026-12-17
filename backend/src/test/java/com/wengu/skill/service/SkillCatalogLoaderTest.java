@@ -309,15 +309,30 @@ class SkillCatalogLoaderTest {
                   summary: 要点二
                   sources:
                     - { name: 《Redis 设计与实现》 }
+                  changes:
+                    - 改正了默认值
                 """);
 
         List<Template> templates = loadCatalog().templates();
 
         assertThat(templates).containsExactly(
                 new Template("redis", "redis.first", 1, TemplateStatus.REVIEWED, Depth.MAIN, "redis.a", "MECHANISM",
-                        "第一道题？", "要点", List.of(new TemplateSource("官方文档", "https://redis.io/docs/"))),
+                        "第一道题？", "要点", List.of(new TemplateSource("官方文档", "https://redis.io/docs/")), List.of()),
                 new Template("redis", "redis.second", 2, TemplateStatus.DRAFT, Depth.DEEP, "redis.b", "CONCEPT",
-                        "第二道题？", "要点二", List.of(new TemplateSource("《Redis 设计与实现》", null))));
+                        "第二道题？", "要点二", List.of(new TemplateSource("《Redis 设计与实现》", null)),
+                        List.of("改正了默认值")));
+    }
+
+    @Test
+    void 改了版本没写改了什么_写多了_写了空的都报错() throws IOException {
+        writeRedisTemplates(TEMPLATE.replace("version: 1", "version: 3\n  changes: [第 2 版改了什么]")
+                + TEMPLATE.replace("redis.first", "redis.extra").replace("version: 1", "version: 1\n  changes: [第 1 版不用写]")
+                + TEMPLATE.replace("redis.first", "redis.blank").replace("version: 1", "version: 2\n  changes: [' ']"));
+
+        assertThatThrownBy(this::load).hasMessageContainingAll(
+                "redis.first 从第 2 版起，每版要在 changes 里写一句改了什么：version 是 3，应该有 2 句",
+                "redis.extra 从第 2 版起，每版要在 changes 里写一句改了什么：version 是 1，应该有 0 句",
+                "redis.blank 从第 2 版起，每版要在 changes 里写一句改了什么：version 是 2，应该有 1 句");
     }
 
     @Test
