@@ -23,3 +23,377 @@ topics:
   - slug: java-basics.new-features
     name: 新特性
     description: Lambda、函数式接口、Stream、Optional、record 等 Java 8 以后的新特性
+templates:
+  # ---- 总览 ----
+  - slug: java-basics.oop-features
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: java-basics.overview
+    type: CONCEPT
+    title: 面向对象的三大特性是什么？多态是怎么体现的？
+    summary: |
+      - 封装：把数据和操作它的方法放在一个类里，字段设成 private，只能通过方法访问；外部不用知道内部怎么实现，内部改了也不影响别人
+      - 继承：子类拥有父类的字段和方法，再加上自己的。Java 的类只能继承一个父类；子类会依赖父类的实现细节，只是想复用代码时，优先用组合
+      - 多态：同样一句调用，实际执行哪个类的方法，由运行时对象的真实类型决定
+      - 多态的条件：有继承或实现接口的关系，子类重写了方法，用父类或接口类型的变量指向子类的对象
+      - 多态的好处：调用方只依赖父类或接口，新增一种实现不用改调用的代码，如用 List 类型的变量接收 ArrayList
+      - 不参与多态的：字段和 static 方法看变量声明的类型，private 方法不能被重写
+    sources:
+      - name: Java 语言规范（SE 21）· 8.4.8 Inheritance, Overriding, and Hiding
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html
+      - name: 《Effective Java》第 3 版 · 第 18 条 复合优先于继承
+  - slug: java-basics.pass-by-value
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.overview
+    type: CONCEPT
+    title: Java 是值传递还是引用传递？
+    summary: |
+      - Java 只有值传递：调用方法时，把实参的值复制一份给形参
+      - 基本类型复制的是数值，方法里怎么改形参，都不影响外面的变量
+      - 引用类型复制的是引用，形参和实参指向同一个对象，所以在方法里修改对象的内容，外面能看到
+      - 在方法里让形参指向另一个对象，外面的变量不会跟着变，说明传进来的只是引用的副本。所以写一个方法来交换两个变量是做不到的
+      - 引用传递是形参就是实参的别名，给形参赋值等于给实参赋值，如 C++ 的引用参数；Java 没有这种方式
+      - String、Integer 传进方法后“改不了”，是因为它们不可变，看起来的修改其实是让形参指向了新对象
+    sources:
+      - name: Java 语言规范（SE 21）· 8.4.1 Formal Parameters
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html
+      - name: The Java Tutorials · Passing Information to a Method or a Constructor
+        url: https://docs.oracle.com/javase/tutorial/java/javaOO/arguments.html
+
+  # ---- 数据类型与字符串 ----
+  - slug: java-basics.equals-and-hashcode
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: java-basics.types
+    type: COMPARISON
+    title: "== 和 equals 有什么区别？为什么重写 equals 就要重写 hashCode？"
+    summary: |
+      - ==：基本类型比较值是否相等，引用类型比较是不是同一个对象
+      - equals：Object 里默认就是用 == 比较；String、Integer 等类重写了它，比较的是内容
+      - hashCode 返回对象的哈希值：HashMap、HashSet 先用它确定放在哪个位置，再用 equals 在那个位置里找
+      - 约定：equals 相等的两个对象，hashCode 必须相等；反过来，hashCode 相等的两个对象，equals 不一定相等，这就是哈希冲突
+      - 只重写 equals 的后果：内容相同的两个对象哈希值不同，放进 HashSet 去不了重，用内容相同的键在 HashMap 里也取不到值
+      - 怎么写：两个方法用同样的几个字段，可以借助 Objects.equals 和 Objects.hash，JDK 16 起用 record 会自动生成；用作 HashMap 的键之后，这些字段不要再改
+    sources:
+      - name: Java SE 21 API · Object（equals 和 hashCode 的约定）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+      - name: 《Effective Java》第 3 版 · 第 10 条、第 11 条
+  - slug: java-basics.int-vs-integer
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: java-basics.types
+    type: COMPARISON
+    title: int 和 Integer 有什么区别？两个值相等的 Integer 用 == 比较，结果一定是 true 吗？
+    summary: |
+      - int 是基本类型，直接存值，作为字段时默认是 0；Integer 是它的包装类，是对象，默认是 null
+      - 为什么需要包装类：泛型和集合只能放对象；数据库字段、接口参数可能没有值，用 null 才能和 0 区分开，所以实体类的字段一般用 Integer
+      - 自动装箱调用的是 Integer.valueOf，自动拆箱调用的是 intValue；值为 null 的 Integer 拆箱时会抛 NullPointerException
+      - 不一定是 true：valueOf 对 -128 到 127 的值返回缓存里的同一个对象，超出范围就新建，所以两个都是 100 时是 true，两个都是 1000 时是 false
+      - 比较两个 Integer 的值要用 equals；Integer 和 int 用 == 比较时会先拆箱，比的是值
+      - 循环计算用 int，用 Integer 会反复装箱、产生很多对象
+    sources:
+      - name: Java SE 21 API · Integer（valueOf 的缓存）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html
+      - name: Java 语言规范（SE 21）· 5.1.7 Boxing Conversion
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html
+      - name: 《Effective Java》第 3 版 · 第 61 条 基本类型优先于装箱基本类型
+  - slug: java-basics.string-immutability
+    version: 1
+    status: DRAFT
+    depth: FOLLOW_UP
+    topic: java-basics.types
+    type: COMPARISON
+    title: String 为什么不可变？和 StringBuilder、StringBuffer 有什么区别？
+    summary: |
+      - 不可变是指对象创建之后内容不能改，replace、substring 这些方法返回的都是新的 String
+      - 怎么做到的：存内容的数组是 private final 的，也没有提供修改它的方法，类本身是 final，不能被继承。只把数组声明成 final 不够，那只保证引用不变。JDK 9 起数组从 char[] 改成 byte[]，只有英文和数字时能省一半内存
+      - 好处：可以放进常量池共用；哈希值算一次就能缓存，适合做 HashMap 的键；多个线程共用不需要加锁；作为类名、路径、连接地址时不会被中途改掉
+      - StringBuilder 和 StringBuffer 是可变的，拼接时在自己的数组后面追加，不用每次都新建对象
+      - StringBuffer 的方法加了 synchronized，线程安全但慢一些；拼接一般在一个方法里完成，用 StringBuilder 就够了
+      - 用 + 拼接：一句里拼几个，编译器会优化（JDK 8 换成 StringBuilder，JDK 9 起用 invokedynamic）；在循环里拼接，每次都会产生新对象，要自己用 StringBuilder
+    sources:
+      - name: Java SE 21 API · String
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+      - name: JEP 254 · Compact Strings
+        url: https://openjdk.org/jeps/254
+      - name: JEP 280 · Indify String Concatenation
+        url: https://openjdk.org/jeps/280
+  - slug: java-basics.string-pool
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.types
+    type: MECHANISM
+    title: new String("abc") 创建了几个对象？字符串常量池是什么？
+    summary: |
+      - 字符串常量池是 JVM 维护的一张表，内容相同的字面量只存一份，所有地方共用；JDK 7 起它里面的字符串放在堆里，之前在永久代
+      - new String("abc") 创建一个或两个对象：常量池里还没有 "abc" 时，先为字面量创建一个，new 再创建一个；池里已经有了，就只有 new 的那一个
+      - String s = "abc" 直接指向池里的对象，所以两个相同的字面量用 == 比较是 true，和 new 出来的比较是 false
+      - intern 方法返回池里内容相同的那个字符串，池里没有就放进去
+      - 编译时就能确定的拼接，如 "a" + "bc"，编译后就是 "abc"，指向池里的对象；有普通变量参与的拼接，运行时会创建新对象
+      - 比较字符串的内容一律用 equals，不要依赖 == 的结果
+    sources:
+      - name: Java 语言规范（SE 21）· 3.10.5 String Literals
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-3.html
+      - name: Java SE 21 API · String（intern）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html
+  - slug: java-basics.bigdecimal
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.types
+    type: CONCEPT
+    title: 为什么不能用浮点数表示金额？
+    summary: |
+      - float 和 double 用二进制存小数，0.1 这样的数没法精确表示，只能存一个近似值，所以 0.1 + 0.2 得到 0.30000000000000004，3 * 0.1 == 0.3 是 false
+      - 误差会在多次计算中累积，而金额要求一分不差，所以不能用浮点数
+      - 用 BigDecimal 时要从字符串创建，如 new BigDecimal("0.1")，或者用 BigDecimal.valueOf；new BigDecimal(0.1) 传进去的已经是有误差的值
+      - 比较大小用 compareTo，不用 equals：equals 还会比较小数的位数，1.0 和 1.00 不相等
+      - 除法要写明保留几位、怎么舍入，除不尽又没写会抛 ArithmeticException；BigDecimal 不可变，计算的结果要用变量接住
+      - 另一种做法是用 long 存最小的单位，如多少分，计算更快；数据库里对应用 DECIMAL 或 BIGINT
+    sources:
+      - name: Java SE 21 API · BigDecimal
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/math/BigDecimal.html
+      - name: 《Effective Java》第 3 版 · 第 60 条 需要精确答案时避免使用 float 和 double
+
+  # ---- 面向对象 ----
+  - slug: java-basics.abstract-class-vs-interface
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: java-basics.oop
+    type: COMPARISON
+    title: 抽象类和接口有什么区别？怎么选？
+    summary: |
+      - 含义：抽象类表示“是什么”，抽出一类东西共同的部分；接口表示“能做什么”，定义一种能力或约定
+      - 数量：一个类只能继承一个抽象类，但可以实现多个接口
+      - 成员：抽象类可以有普通的成员变量、构造方法和各种访问权限的方法；接口的字段只能是 public static final 的常量，没有构造方法，不能保存对象的状态
+      - 接口里的方法以前只能是抽象的，Java 8 起可以有 default 和 static 方法，Java 9 起可以有 private 方法。有了 default 方法，接口加新方法时不用改所有的实现类
+      - 实现的两个接口有一样的 default 方法时，必须自己重写，否则编译报错
+      - 怎么选：优先用接口，方便换实现；几个实现有相同的字段和流程要复用时，再用抽象类。也可以一起用，如 List 接口和帮它实现了大部分方法的 AbstractList
+    sources:
+      - name: Java 语言规范（SE 21）· 第 9 章 Interfaces
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html
+      - name: 《Effective Java》第 3 版 · 第 20 条 接口优于抽象类
+  - slug: java-basics.overload-vs-override
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.oop
+    type: COMPARISON
+    title: 重载和重写有什么区别？
+    summary: |
+      - 重载：方法名相同，参数列表不同（类型、个数或顺序）；只有返回值不同不算重载，会编译报错
+      - 重写：子类重新实现父类的方法，方法名和参数列表都相同
+      - 重写的限制：访问权限不能更小；返回值的类型要相同，或者是原来类型的子类；不能抛出范围更大的受检异常
+      - 决定的时机：重载在编译时，按参数声明的类型选好调用哪个；重写在运行时，按对象的真实类型决定，多态靠的就是它
+      - private、static、final 方法和构造方法都不能重写。子类写一个同样的 static 方法叫隐藏，调用哪个看变量声明的类型
+      - 重写时加上 @Override，方法名或参数写错了，编译器会报错
+    sources:
+      - name: Java 语言规范（SE 21）· 8.4.8 Inheritance, Overriding, and Hiding、8.4.9 Overloading
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html
+  - slug: java-basics.static-and-final
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.oop
+    type: ENUMERATION
+    title: static 和 final 分别有什么作用？
+    summary: |
+      - static 修饰的变量和方法属于类，不属于某个对象，所有对象共用一份，用类名直接访问
+      - static 方法里不能直接访问非静态的成员，因为调用它的时候可能还没有对象
+      - static 代码块在类初始化时执行一次；static 内部类不持有外部类对象的引用，普通的内部类会持有
+      - final 修饰的类不能被继承，如 String；修饰的方法不能被重写
+      - final 修饰的变量只能赋值一次：基本类型是值不能变；引用类型是不能再指向别的对象，但对象里的内容仍然可以改
+      - static final 合起来表示常量；final 字段还有一个保证：对象正常构造完成后，其他线程看到的一定是赋好的值
+    sources:
+      - name: Java 语言规范（SE 21）· 第 8 章 Classes（static 字段和方法、final）
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html
+      - name: Java 语言规范（SE 21）· 17.5 final Field Semantics
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html
+  - slug: java-basics.deep-vs-shallow-copy
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.oop
+    type: COMPARISON
+    title: 深拷贝和浅拷贝有什么区别？怎么实现深拷贝？
+    summary: |
+      - 浅拷贝：新建一个对象，把字段的值照抄过去；引用类型的字段抄的只是引用，新旧对象共用里面的子对象，改一个会影响另一个
+      - 深拷贝：里面引用的对象也都复制一份，两边互不影响
+      - Object 的 clone 是浅拷贝，类要实现 Cloneable 接口才能用，否则抛 CloneNotSupportedException；Spring 的 BeanUtils.copyProperties、new ArrayList<>(list) 也都是浅拷贝
+      - 实现方式一：在拷贝构造方法或 clone 里，把引用类型的字段也逐个复制；速度快，但要自己写，以后加了字段容易漏
+      - 实现方式二：先序列化再反序列化，如转成 JSON 再转回来；写起来简单，但比较慢，也可能丢掉一些类型信息
+      - 字段都是基本类型，或者 String 这样的不可变对象时，浅拷贝就够了
+    sources:
+      - name: Java SE 21 API · Object（clone）
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+      - name: 《Effective Java》第 3 版 · 第 13 条 谨慎地重写 clone
+
+  # ---- 异常 ----
+  - slug: java-basics.exception-hierarchy
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: java-basics.exceptions
+    type: COMPARISON
+    title: Error 和 Exception 有什么区别？什么是受检异常？
+    summary: |
+      - 它们都继承自 Throwable。Error 是 JVM 层面的严重问题，如 OutOfMemoryError、StackOverflowError，程序一般处理不了，不用去捕获
+      - Exception 是程序可以处理的问题，又分成受检异常和非受检异常
+      - 受检异常，如 IOException、SQLException：编译器强制处理，要么 try-catch，要么用 throws 声明，否则编译不通过；多是外部原因造成的，调用方可以想办法恢复
+      - 非受检异常，即 RuntimeException 和它的子类，如 NullPointerException、IllegalArgumentException：编译器不强制处理，多是代码写错了，应该去改代码
+      - 实际项目里，业务异常一般继承 RuntimeException，不用一层层声明，最后由全局异常处理统一返回；Spring 的事务默认也只对 RuntimeException 和 Error 回滚
+      - 不要捕获之后什么都不做；包装成别的异常再抛出时，要把原来的异常作为原因传进去，否则查问题时看不到真正出错的地方
+    sources:
+      - name: Java 语言规范（SE 21）· 第 11 章 Exceptions
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-11.html
+      - name: 《Effective Java》第 3 版 · 第 70 条、第 71 条、第 77 条
+  - slug: java-basics.finally-execution
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.exceptions
+    type: MECHANISM
+    title: finally 一定会执行吗？try 里有 return 会怎样？
+    summary: |
+      - 进入 try 之后，不管是正常结束、抛出异常，还是执行了 return、break，finally 都会执行
+      - 不会执行的情况：还没进入 try 就出错或返回了；try 里调用了 System.exit；进程被强制杀掉；try 里一直阻塞或死循环
+      - try 里有 return 时，先算出返回值存起来，再执行 finally，最后返回存好的值。所以在 finally 里改基本类型的变量不影响返回值；改的是返回的对象的内容，就会影响
+      - 在 finally 里也写 return，会覆盖 try 里的返回值，还会把没有处理的异常吞掉，所以不要这样写
+      - finally 常用来释放锁、关闭资源；里面的代码要是抛了异常，会盖掉 try 里原来的异常
+      - 关闭资源优先用 try-with-resources：实现了 AutoCloseable 的会自动关闭，顺序和打开时相反，关闭时的异常会附在原来的异常上，不会盖掉它
+    sources:
+      - name: Java 语言规范（SE 21）· 14.20 The try statement
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html
+      - name: 《Effective Java》第 3 版 · 第 9 条 try-with-resources 优先于 try-finally
+
+  # ---- 泛型、反射与注解 ----
+  - slug: java-basics.reflection-mechanism
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.generics-reflection
+    type: MECHANISM
+    title: 反射是什么？有什么用，有什么代价？
+    summary: |
+      - 反射是在运行时拿到类的信息（字段、方法、构造方法、注解），并且能创建对象、调用方法、读写字段，写代码时不需要知道具体是哪个类
+      - 入口是 Class 对象，可以通过类名.class、对象.getClass()、Class.forName 加全名得到，再用它取出 Method、Field 来操作
+      - 框架大量使用：Spring 创建 Bean、注入依赖，MyBatis 把查询结果填进对象，JSON 和对象的转换。注解本身不做任何事，也是靠反射读出来再处理
+      - 代价一是性能：要查找成员、检查权限、装箱参数，比直接调用慢，所以框架会把查到的 Method、Field 缓存起来；偶尔调用一次，影响可以忽略
+      - 代价二是不安全：绕过了编译时的类型检查，名字写错要到运行时才发现；用 setAccessible(true) 还能访问 private 的成员，破坏封装
+      - JDK 17 起，默认不能再用反射访问 JDK 内部的非公开成员，会抛 InaccessibleObjectException，老项目升级时常遇到，可以用 --add-opens 放开
+    sources:
+      - name: Java SE 21 API · java.lang.reflect
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/package-summary.html
+      - name: JEP 403 · Strongly Encapsulate JDK Internals
+        url: https://openjdk.org/jeps/403
+      - name: 《Effective Java》第 3 版 · 第 65 条 接口优先于反射
+  - slug: java-basics.generics-erasure
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.generics-reflection
+    type: MECHANISM
+    title: 泛型有什么用？什么是类型擦除？
+    summary: |
+      - 泛型让类和方法可以指定类型，如 List<String>：放错类型在编译时就报错，取出来也不用自己强制转换
+      - 类型擦除：泛型只在编译时检查，编译后类型参数换成 Object（有上界的换成上界），需要的地方由编译器自动加上强制转换。这样能和没有泛型的老代码兼容
+      - 所以运行时 List<String> 和 List<Integer> 是同一个类，用反射可以往 List<String> 里放进 Integer，取出来当 String 用时才抛 ClassCastException
+      - 擦除带来的限制：不能 new T()，不能创建泛型数组，类型参数不能是基本类型
+      - 通配符：? extends T 适合读，取出来的都是 T；? super T 适合写，可以放进 T。记法是生产者用 extends，消费者用 super
+      - 并不是全部擦掉了：字段、方法、父类上声明的泛型信息还保存在 class 文件里，可以用反射读到，JSON 库靠它知道该转成什么类型
+    sources:
+      - name: Java 语言规范（SE 21）· 4.6 Type Erasure
+        url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html
+      - name: The Java Tutorials · Type Erasure
+        url: https://docs.oracle.com/javase/tutorial/java/generics/erasure.html
+      - name: 《Effective Java》第 3 版 · 第 31 条 利用有限制通配符来提升 API 的灵活性
+  - slug: java-basics.dynamic-proxy
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.generics-reflection
+    type: COMPARISON
+    title: 静态代理和动态代理有什么区别？
+    summary: |
+      - 代理是不改原来的类，用一个代理对象包住它，在调用前后加上日志、权限、事务这样的处理
+      - 静态代理：代理类在写代码时就写好，和目标类实现同一个接口。好懂，但每个接口都要写一个，接口加了方法，代理类也要跟着改
+      - 动态代理：代理类在运行时自动生成，一份处理逻辑可以用在很多个类上
+      - JDK 动态代理：给 Proxy.newProxyInstance 传入类加载器、接口和 InvocationHandler，对代理对象的调用都会转到它的 invoke 方法，在里面用反射调用目标方法；只能代理接口
+      - CGLIB：运行时生成目标类的子类，不需要接口，但 final 的类和方法代理不了
+      - 用在哪里：Spring 的 AOP 和事务；MyBatis 的 Mapper，只写接口、没有实现类，由代理去执行 SQL；RPC 框架的客户端
+    sources:
+      - name: Java SE 21 API · Proxy
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Proxy.html
+      - name: Spring Framework 参考文档 · Proxying Mechanisms
+        url: https://docs.spring.io/spring-framework/reference/core/aop/proxying.html
+
+  # ---- IO 与序列化 ----
+  - slug: java-basics.bio-nio-aio
+    version: 1
+    status: DRAFT
+    depth: MAIN
+    topic: java-basics.io
+    type: COMPARISON
+    title: BIO、NIO、AIO 有什么区别？
+    summary: |
+      - BIO（同步阻塞）：线程发起读写后一直等到完成。一个连接要占一个线程，写起来简单，连接多了线程就不够用
+      - NIO（同步非阻塞，JDK 1.4 起）：没有数据时立刻返回，不用等着；配合 Selector，一个线程就能监听很多连接，哪个有数据再去处理哪个，适合连接多、每个连接不太忙的场景
+      - NIO 的三个核心：Channel 是能读也能写的通道，Buffer 是存放数据的缓冲区，Selector 监听多个 Channel 上的事件，在 Linux 上底层用的是 epoll
+      - AIO（异步，JDK 7 起）：发起读写后就返回，全部完成后再回调通知；实际用得很少，Netty 也没有采用它
+      - NIO 不是异步：它通知的是“可以读了”，把数据读出来还是自己的线程做；AIO 通知的是“已经读好了”
+      - 实际很少直接写 NIO，一般用 Netty。JDK 21 有了虚拟线程，阻塞时不再占用操作系统的线程，用 BIO 那样简单的写法也能支撑大量连接
+    sources:
+      - name: Java SE 21 API · java.nio.channels
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/package-summary.html
+      - name: Java SE 21 API · AsynchronousSocketChannel
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/AsynchronousSocketChannel.html
+      - name: JEP 444 · Virtual Threads
+        url: https://openjdk.org/jeps/444
+  - slug: java-basics.java-serialization
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.io
+    type: MECHANISM
+    title: 什么是序列化？Java 自带的序列化有什么问题？
+    summary: |
+      - 序列化是把对象转成字节或者 JSON 这样的文本，用来在网络上传输或者存起来；反序列化是把它还原成对象
+      - Java 自带的做法：类实现 Serializable 接口，用 ObjectOutputStream 写，用 ObjectInputStream 读；没有实现接口的会抛 NotSerializableException
+      - transient 修饰的字段不参与，还原后是默认值，适合密码这样的字段；static 字段属于类，也不参与
+      - serialVersionUID 用来判断两边的类是不是同一个版本：不写时按类的结构自动算，类一改它就变了，旧数据会读不出来，抛 InvalidClassException，所以要自己写一个固定的值
+      - 反序列化不会调用这个类的构造方法，里面的检查被绕过，单例也会变成多个对象；枚举和 record 没有这个问题
+      - 自带的序列化结果大、速度慢、只有 Java 能用，读取不可信的数据还可能执行恶意代码，所以实际多用 JSON、Protobuf
+    sources:
+      - name: Java SE 21 API · Serializable
+        url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Serializable.html
+      - name: 《Effective Java》第 3 版 · 第 85 条 其他方法优先于 Java 序列化
+
+  # ---- 新特性 ----
+  - slug: java-basics.modern-java-features
+    version: 1
+    status: DRAFT
+    depth: DEEP
+    topic: java-basics.new-features
+    type: ENUMERATION
+    title: Java 8 和之后的版本有哪些常用的新特性？
+    summary: |
+      - Java 8：Lambda 表达式，可以把一段逻辑当参数传递；Stream，用链式的写法对集合做过滤、转换、分组
+      - Java 8：Optional 表示可能没有的返回值，提醒调用方处理；LocalDateTime 等新的日期类不可变、线程安全，代替 Date 和 SimpleDateFormat；接口可以有 default 方法
+      - Java 9～11：List.of 创建不可变集合（9），用 var 声明局部变量（10），新的 HttpClient（11）
+      - Java 14～17：switch 表达式（14），文本块（15），record 定义只放数据的类（16），instanceof 判断后直接得到转换好的变量（16），密封类限制谁能继承（17）
+      - Java 21：虚拟线程，大量会阻塞的任务不再需要很大的线程池；switch 可以按类型匹配
+      - 长期支持的版本有 8、11、17、21、25；Spring Boot 3 起至少要 Java 17
+    sources:
+      - name: Java SE 21 语言更新 · Java Language Changes
+        url: https://docs.oracle.com/en/java/javase/21/language/java-language-changes.html
+      - name: JEP 444 · Virtual Threads
+        url: https://openjdk.org/jeps/444
+      - name: JEP 395 · Records
+        url: https://openjdk.org/jeps/395
