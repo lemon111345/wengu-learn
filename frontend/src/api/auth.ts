@@ -11,6 +11,8 @@ export interface RegisterRequest {
   password: string
   /** 浏览器的 IANA 时区，静默提交 */
   timezone?: string
+  /** 邀请码，只有部署时要求了才需要 */
+  inviteCode?: string
 }
 
 export interface LoginRequest {
@@ -18,9 +20,9 @@ export interface LoginRequest {
   password: string
 }
 
-/** 注册是否开放 */
+/** 注册是否开放，要不要邀请码 */
 export function fetchRegistration() {
-  return get<{ open: boolean }>('/api/auth/registration')
+  return get<{ open: boolean; inviteRequired: boolean }>('/api/auth/registration')
 }
 
 /** 注册后后端直接登录 */

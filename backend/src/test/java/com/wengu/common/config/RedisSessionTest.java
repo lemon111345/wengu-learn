@@ -68,7 +68,7 @@ class RedisSessionTest {
     private MvcResult register(String username) throws Exception {
         return mockMvc.perform(post("/api/auth/register").with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonMapper.writeValueAsString(new RegisterRequest(username, PASSWORD, "Asia/Shanghai"))))
+                        .content(jsonMapper.writeValueAsString(new RegisterRequest(username, PASSWORD, "Asia/Shanghai", null))))
                 .andExpect(status().isOk())
                 .andReturn();
     }

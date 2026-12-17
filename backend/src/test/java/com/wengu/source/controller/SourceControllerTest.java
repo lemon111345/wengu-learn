@@ -67,7 +67,7 @@ class SourceControllerTest {
         String username = "src" + UUID.randomUUID().toString().substring(0, 8);
         MvcResult result = mockMvc.perform(post("/api/auth/register").with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonMapper.writeValueAsString(new RegisterRequest(username, "correct-horse-1", null))))
+                        .content(jsonMapper.writeValueAsString(new RegisterRequest(username, "correct-horse-1", null, null))))
                 .andExpect(status().isOk())
                 .andReturn();
         login = (MockHttpSession) result.getRequest().getSession(false);
