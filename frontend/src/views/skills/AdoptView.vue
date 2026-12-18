@@ -26,8 +26,12 @@ const POLL_INTERVAL = 3000
 const props = defineProps<{ id: string }>()
 const route = useRoute()
 const router = useRouter()
-/** 从今天页发起的（#196），返回和确认后都回今天页 */
-const fromToday = route.query.from === 'today'
+/** 从技能页以外的地方发起的（今天页 #196、题库页 #198），返回和确认后都回那里 */
+const origins: Record<string, { to: string; label: string }> = {
+  today: { to: '/', label: '今天' },
+  bank: { to: '/bank', label: '题库' },
+}
+const origin = origins[String(route.query.from)] ?? null
 
 const adoption = ref<TemplateAdoption | null>(null)
 const loadError = ref<string | null>(null)
@@ -162,11 +166,11 @@ async function confirm() {
   }
 }
 
-/** 回到发起的地方：今天页发起的回今天页，单个技能回详情，必会清单回技能页 */
+/** 回到发起的地方：今天页、题库页发起的回那里，单个技能回详情，必会清单回技能页 */
 const backTo = computed(() =>
-  fromToday ? '/' : adoption.value?.skill ? `/skills/${adoption.value.skill}` : '/skills',
+  origin ? origin.to : adoption.value?.skill ? `/skills/${adoption.value.skill}` : '/skills',
 )
-const backLabel = computed(() => (fromToday ? '今天' : adoption.value?.skill ? skillName.value : '技能'))
+const backLabel = computed(() => (origin ? origin.label : adoption.value?.skill ? skillName.value : '技能'))
 const back = () => void router.push(backTo.value)
 
 watch(

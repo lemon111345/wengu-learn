@@ -227,6 +227,36 @@ export function fetchSkillOverview() {
   return get<SkillOverview>('/api/skills')
 }
 
+/** 题库里的一个技能（#198，决策 065） */
+export interface BankSkill {
+  slug: string
+  name: string
+  domain: string
+  /** 用户标了不考虑：不在必会清单里，但它的题照样能加入 */
+  ignored: boolean
+  /** 核心题加入和学到哪了；这个技能还没有官方题时为 null */
+  core: CoreProgress | null
+  /** 深挖题几道，只在技能详情里列出，还不能加入 */
+  deepCount: number
+  /** 前几道主问的标题，按推荐的学习顺序；没有官方题时为空 */
+  preview: string[]
+}
+
+/** 题库页：官方题按档位、技能列出来 */
+export interface SkillBank {
+  graphName: string
+  /** 看得到的官方题一共几道，含深挖 */
+  templateCount: number
+  /** 和技能页的一样；一道官方题都没有时为 null */
+  checklist: Checklist | null
+  /** 必会、常考、加分三组，不考虑的技能也在 */
+  tiers: { tier: Tier; skills: BankSkill[] }[]
+}
+
+export function fetchSkillBank() {
+  return get<SkillBank>('/api/skills/bank')
+}
+
 export function fetchSkillDetail(slug: string) {
   return get<SkillDetail>(`/api/skills/${encodeURIComponent(slug)}`)
 }

@@ -6,6 +6,8 @@ import AccountMenu from './AccountMenu.vue'
 // 图标路径来自设计稿（mockups/03-today.dc.html），24×24 的线条图标
 const navItems = [
   { to: '/', label: '今天', icon: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4' },
+  // 三张叠着的卡片：题库（#198）
+  { to: '/bank', label: '题库', icon: 'M5 4h14v5H5zM5 11h14v5H5zM8 18h8' },
   { to: '/library', label: '知识库', icon: 'M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM5 16a4 4 0 0 1 4-4h10' },
   // 三根长短不一的横条：技能条（#141）
   { to: '/skills', label: '技能', icon: 'M4 6h16M4 12h11M4 18h6' },

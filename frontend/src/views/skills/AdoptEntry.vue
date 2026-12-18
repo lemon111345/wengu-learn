@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 加入官方题的入口（ui.md 5.14“加入核心题”）：技能详情的核心题面板、技能页的必会清单各放一个，
-// 今天页也放一个必会清单的（#196）。
+// 今天页也放一个必会清单的（#196），题库页的必会清单和每个技能各一个（#198）。
 // 打开时取一次还没确认的加入：在判断、等确认、失败了的，接着那一次；没有的才显示按钮
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -15,8 +15,8 @@ const props = defineProps<{
   notAdded: number
   /** 按钮上的字，如“加入核心题” */
   label: string
-  /** 从今天页发起时为 today，确认后回到今天页；默认回技能页或技能详情 */
-  from?: 'today'
+  /** 从今天页、题库页发起时写上，确认后回到那里；默认回技能页或技能详情 */
+  from?: 'today' | 'bank'
   /** 是不是页面上的主按钮 */
   primary?: boolean
 }>()
