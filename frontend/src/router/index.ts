@@ -31,6 +31,8 @@ const router = createRouter({
       children: [
         { path: '', component: () => import('@/views/today/TodayView.vue') },
         { path: 'library', component: () => import('@/views/library/LibraryView.vue') },
+        // 题库（#198，决策 065）
+        { path: 'bank', component: () => import('@/views/bank/BankView.vue') },
         // 技能页和技能详情（#141）：slug 是官方技能、project 或 other
         { path: 'skills', component: () => import('@/views/skills/SkillsView.vue') },
         // 加入官方题（#144）：两段，不会被下面的技能详情当成技能 slug
