@@ -6,13 +6,14 @@ import { fetchDrafts, type DraftSummary } from '@/api/drafts'
 import { ElMessage } from 'element-plus'
 import { markKnownKnowledgePoints, resumeKnowledgePoints } from '@/api/knowledgePoints'
 import { fetchTodayPlan, type PlanItem, type TodayPlan } from '@/api/plan'
+import { fetchSkillOverview, type Checklist } from '@/api/skills'
 import { fetchTemplateUpdates } from '@/api/templateUpdates'
 import PageHeader from '@/components/PageHeader.vue'
 import UndoToast from '@/components/UndoToast.vue'
 import { useShortcut } from '@/shortcuts/useShortcut'
 import { formatStudyDate } from '@/utils/date'
 import { ApiError } from '@/api/http'
-import AskInput from './AskInput.vue'
+import ChecklistBar from './ChecklistBar.vue'
 import EmptyState from './EmptyState.vue'
 import OverviewPanel from './OverviewPanel.vue'
 import PendingBanner from './PendingBanner.vue'
@@ -27,16 +28,19 @@ const plan = ref<TodayPlan | null>(null)
 const drafts = ref<DraftSummary[]>([])
 /** 几道加入过的官方题改了要点（#189） */
 const updates = ref(0)
+/** 必会清单（#196）：还有核心题没加入时，今天页给一个入口。没有官方题或取不到时为 null */
+const checklist = ref<Checklist | null>(null)
 // 计划取不到时的提示；为 null 表示没有出错
 const loadError = ref<string | null>(null)
 
 async function load() {
   loadError.value = null
-  // 草稿列表和官方题的更新只用于提示条，取不到时不影响计划的显示
-  const [planResult, draftsResult, updatesResult] = await Promise.allSettled([
+  // 草稿列表、官方题的更新和必会清单只用于提示和入口，取不到时不影响计划的显示
+  const [planResult, draftsResult, updatesResult, overviewResult] = await Promise.allSettled([
     fetchTodayPlan(),
     fetchDrafts(),
     fetchTemplateUpdates(),
+    fetchSkillOverview(),
   ])
   if (planResult.status === 'fulfilled') {
     plan.value = planResult.value
@@ -46,6 +50,7 @@ async function load() {
   }
   drafts.value = draftsResult.status === 'fulfilled' ? draftsResult.value : []
   updates.value = updatesResult.status === 'fulfilled' ? updatesResult.value.length : 0
+  checklist.value = overviewResult.status === 'fulfilled' ? overviewResult.value.checklist : null
 }
 
 onMounted(load)
@@ -53,15 +58,18 @@ onMounted(load)
 // 一个知识点也没有时显示空状态；不能只看计划是否为空，见 TodayPlan.knowledgePointCount
 const empty = computed(() => plan.value?.knowledgePointCount === 0)
 const next = computed(() => (plan.value ? nextItem(plan.value) : null))
+/** 还有核心题没加入时才给必会清单的入口 */
+const adoptable = computed(() => (checklist.value && checklist.value.core.notAdded > 0 ? checklist.value : null))
+const emptyState = ref<InstanceType<typeof EmptyState> | null>(null)
 
 function start(kpId: number) {
   void router.push(`/study/${kpId}`)
 }
 
-// Enter：有下一个就开始学；空状态时去导入资料
+// Enter：有下一个就开始学；空状态时是它的主按钮（加入必会清单，或者导入资料）
 useShortcut('Enter', () => {
   if (empty.value) {
-    void router.push('/import')
+    emptyState.value?.activate()
   } else if (next.value) {
     start(next.value.kpId)
   }
@@ -133,15 +141,18 @@ async function undoKnown() {
     </div>
   </div>
   <div v-else-if="empty" class="wg-page-body today">
-    <EmptyState :drafts="drafts" :daily-new-limit="plan.dailyNewLimit" @saved="onDailyNewSaved" />
+    <EmptyState
+      ref="emptyState"
+      :drafts="drafts"
+      :checklist="adoptable"
+      :daily-new-limit="plan.dailyNewLimit"
+      @saved="onDailyNewSaved"
+    />
   </div>
   <div v-else class="wg-page-body today">
     <main class="main">
       <OverviewPanel :plan="plan" @start="start" />
-      <section class="ask">
-        <label for="ask-start">从一个问题开始</label>
-        <AskInput id="ask-start" />
-      </section>
+      <ChecklistBar v-if="adoptable" :checklist="adoptable" />
       <PendingBanner :drafts="drafts" :updates="updates" />
       <div class="lists">
         <PlanList
@@ -220,22 +231,6 @@ async function undoKnown() {
   padding: 28px;
   border: 1px solid var(--wg-border);
   border-radius: var(--wg-radius-panel);
-}
-
-.ask {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  padding: 8px 8px 8px 20px;
-  border: 1px solid var(--wg-border);
-  border-radius: var(--wg-radius-panel);
-}
-
-.ask label {
-  font-size: 15px;
-  font-weight: 700;
-  white-space: nowrap;
 }
 
 .lists {
