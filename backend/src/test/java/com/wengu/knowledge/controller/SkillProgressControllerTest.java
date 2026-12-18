@@ -94,9 +94,23 @@ class SkillProgressControllerTest {
                 .andExpect(jsonPath("$.data.links[0].connected").value(false));
     }
 
+    /** bank 也和详情的 {slug} 在同一层（#198） */
+    @Test
+    void 题库() throws Exception {
+        mockMvc.perform(get("/api/skills/bank").session(login))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.templateCount").isNumber())
+                .andExpect(jsonPath("$.data.checklist.core.notAdded").isNumber())
+                .andExpect(jsonPath("$.data.tiers[0].tier").value("REQUIRED"))
+                .andExpect(jsonPath("$.data.tiers[0].skills[0].slug").value("java-basics"))
+                .andExpect(jsonPath("$.data.tiers[0].skills[0].ignored").value(false))
+                .andExpect(jsonPath("$.data.tiers[0].skills[0].preview[0]").isNotEmpty());
+    }
+
     @Test
     void 没登录时401() throws Exception {
         mockMvc.perform(get("/api/skills")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/skills/map")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/skills/bank")).andExpect(status().isUnauthorized());
     }
 }
