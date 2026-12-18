@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 加入官方题的入口（ui.md 5.14“加入核心题”）：技能详情的核心题面板、技能页的必会清单各放一个。
+// 加入官方题的入口（ui.md 5.14“加入核心题”）：技能详情的核心题面板、技能页的必会清单各放一个，
+// 今天页也放一个必会清单的（#196）。
 // 打开时取一次还没确认的加入：在判断、等确认、失败了的，接着那一次；没有的才显示按钮
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -14,6 +15,10 @@ const props = defineProps<{
   notAdded: number
   /** 按钮上的字，如“加入核心题” */
   label: string
+  /** 从今天页发起时为 today，确认后回到今天页；默认回技能页或技能详情 */
+  from?: 'today'
+  /** 是不是页面上的主按钮 */
+  primary?: boolean
 }>()
 
 const router = useRouter()
@@ -21,7 +26,8 @@ const router = useRouter()
 const pending = ref<TemplateAdoption | null>(null)
 const busy = ref(false)
 
-const open = (id: number) => void router.push(`/skills/adoptions/${id}`)
+const open = (id: number) =>
+  void router.push({ path: `/skills/adoptions/${id}`, query: props.from ? { from: props.from } : {} })
 
 async function load() {
   try {
@@ -47,6 +53,17 @@ async function start() {
   }
 }
 
+/** 页面的 Enter 快捷键：有没确认的就打开它，没有就发起 */
+function activate() {
+  if (pending.value) {
+    open(pending.value.id)
+  } else if (props.notAdded > 0) {
+    void start()
+  }
+}
+
+defineExpose({ activate })
+
 watch(() => props.skill, load, { immediate: true })
 </script>
 
@@ -64,8 +81,14 @@ watch(() => props.skill, load, { immediate: true })
     <span>判断好了，还没确认</span>
     <el-button type="primary" @click="open(pending.id)">去确认</el-button>
   </p>
-  <el-button v-else-if="notAdded > 0" class="entry" :loading="busy" @click="start">
-    {{ label }}（{{ notAdded }} 道）
+  <el-button
+    v-else-if="notAdded > 0"
+    class="entry"
+    :type="primary ? 'primary' : undefined"
+    :loading="busy"
+    @click="start"
+  >
+    {{ label }}（{{ notAdded }} 道）<slot />
   </el-button>
 </template>
 

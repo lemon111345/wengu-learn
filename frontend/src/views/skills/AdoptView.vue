@@ -3,7 +3,7 @@
 // 判断中每 3 秒取一次；判断完分“已经有了，关联上”和“新加入”两组，每道都能改，确认后才写进知识点。
 // 地址里只有 id，刷新、离开后再回来都能接着看
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError } from '@/api/http'
 import { fetchSkillGraph } from '@/api/skills'
@@ -24,7 +24,10 @@ import { unreviewedText } from './format'
 const POLL_INTERVAL = 3000
 
 const props = defineProps<{ id: string }>()
+const route = useRoute()
 const router = useRouter()
+/** 从今天页发起的（#196），返回和确认后都回今天页 */
+const fromToday = route.query.from === 'today'
 
 const adoption = ref<TemplateAdoption | null>(null)
 const loadError = ref<string | null>(null)
@@ -124,7 +127,7 @@ async function restart() {
   busy.value = true
   try {
     const next = await startAdoption(a.skill)
-    await router.replace(`/skills/adoptions/${next.id}`)
+    await router.replace({ path: `/skills/adoptions/${next.id}`, query: route.query })
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '没有开始判断，请重试')
   } finally {
@@ -159,8 +162,11 @@ async function confirm() {
   }
 }
 
-/** 回到发起的地方：单个技能回详情，必会清单回技能页 */
-const backTo = computed(() => (adoption.value?.skill ? `/skills/${adoption.value.skill}` : '/skills'))
+/** 回到发起的地方：今天页发起的回今天页，单个技能回详情，必会清单回技能页 */
+const backTo = computed(() =>
+  fromToday ? '/' : adoption.value?.skill ? `/skills/${adoption.value.skill}` : '/skills',
+)
+const backLabel = computed(() => (fromToday ? '今天' : adoption.value?.skill ? skillName.value : '技能'))
 const back = () => void router.push(backTo.value)
 
 watch(
@@ -191,7 +197,7 @@ useShortcut('Mod+Enter', () => void confirm())
     <template #start>
       <div class="start">
         <button type="button" class="back" @click="back">
-          ← {{ adoption?.skill ? skillName : '技能' }}<kbd>Esc</kbd>
+          ← {{ backLabel }}<kbd>Esc</kbd>
         </button>
         <h1 v-if="adoption">{{ checklist ? '加入必会清单' : '加入核心题' }}</h1>
       </div>

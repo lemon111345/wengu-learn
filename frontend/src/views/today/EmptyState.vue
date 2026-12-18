@@ -1,18 +1,48 @@
 <script setup lang="ts">
-// 今天页的空状态（ui.md 5.2，截图 04-today-empty.png）：还没有任何知识点时显示
+// 今天页的空状态（ui.md 5.2，截图 04-today-empty.png）：还没有任何知识点时显示。
+// 有官方题时先引导加入必会清单，导入资料放在下面（#196）；没有官方题时只引导导入资料
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import type { DraftSummary } from '@/api/drafts'
-import AskInput from './AskInput.vue'
+import type { Checklist } from '@/api/skills'
+import AdoptEntry from '@/views/skills/AdoptEntry.vue'
 import DailyNewStepper from './DailyNewStepper.vue'
 import PendingBanner from './PendingBanner.vue'
 
-defineProps<{ drafts: DraftSummary[]; dailyNewLimit: number }>()
+const props = defineProps<{
+  drafts: DraftSummary[]
+  /** 还有核心题没加入的必会清单；没有官方题时为 null */
+  checklist: Checklist | null
+  dailyNewLimit: number
+}>()
 const emit = defineEmits<{ saved: [value: number] }>()
+const router = useRouter()
+const entry = ref<InstanceType<typeof AdoptEntry> | null>(null)
 
-const steps = [
-  { title: '导入资料', text: '粘贴面试题，或者上传 PDF、Markdown、Word 文档' },
-  { title: '确认知识点', text: 'AI 拆好之后，你看一遍，去掉不想学的' },
-  { title: '每天打开学', text: '按计划学新的、复习旧的，学完打个分' },
-]
+const steps = computed(() =>
+  props.checklist
+    ? [
+        { title: '加入必会清单', text: '官方整理的核心面试题，一次加入，已经有的题不会重复' },
+        { title: '每天打开学', text: '按计划学新的、复习旧的，一道题和 AI 聊懂为止' },
+        { title: '学完打个分', text: '记得越牢，下次复习越晚' },
+      ]
+    : [
+        { title: '导入资料', text: '粘贴面试题，或者上传 PDF、Markdown、Word 文档' },
+        { title: '确认知识点', text: 'AI 拆好之后，你看一遍，去掉不想学的' },
+        { title: '每天打开学', text: '按计划学新的、复习旧的，学完打个分' },
+      ],
+)
+
+/** 今天页的 Enter：主按钮是什么就做什么 */
+function activate() {
+  if (props.checklist) {
+    entry.value?.activate()
+  } else {
+    void router.push('/import')
+  }
+}
+
+defineExpose({ activate })
 </script>
 
 <template>
@@ -20,7 +50,14 @@ const steps = [
     <!-- 导入了还没确认时，空状态上也要提示 -->
     <PendingBanner :drafts="drafts" />
     <section class="hero">
-      <div class="intro">
+      <div v-if="checklist" class="intro">
+        <h1>从必会清单开始</h1>
+        <p>
+          温故为 {{ checklist.coveredCount }} 个必会技能准备了 {{ checklist.core.progress.total }}
+          道核心面试题。加入后，每天安排你学几道新的、复习几道旧的。
+        </p>
+      </div>
+      <div v-else class="intro">
         <h1>先放进一些要学的东西</h1>
         <p>把面试题、笔记或文档导入进来，温故会把它们拆成一个个知识点，每天安排你学几个新的、复习几个旧的。</p>
       </div>
@@ -31,17 +68,26 @@ const steps = [
           <span class="step-text">{{ step.text }}</span>
         </li>
       </ol>
-      <RouterLink to="/import" class="import el-button el-button--primary">导入资料<kbd>Enter</kbd></RouterLink>
+      <AdoptEntry
+        v-if="checklist"
+        ref="entry"
+        class="cta"
+        :skill="null"
+        :not-added="checklist.core.notAdded"
+        label="加入必会清单"
+        from="today"
+        primary
+      >
+        <kbd>Enter</kbd>
+      </AdoptEntry>
+      <RouterLink v-else to="/import" class="cta el-button el-button--primary">导入资料<kbd>Enter</kbd></RouterLink>
     </section>
-    <section class="ask">
-      <div class="ask-intro">
-        <h2>手上没有现成的资料？</h2>
-        <p>从一个你想弄懂的问题开始也行。聊完后，聊到的知识点会整理出来，确认后加入复习。</p>
+    <section v-if="checklist" class="own">
+      <div class="own-intro">
+        <h2>手上有自己的面试题？</h2>
+        <p>粘贴进来，或者上传 PDF、Markdown、Word 文档。AI 会拆成知识点，和必会清单一起排进每天的计划。</p>
       </div>
-      <div class="ask-box">
-        <label for="ask-empty" class="visually-hidden">你想弄懂的问题</label>
-        <AskInput id="ask-empty" />
-      </div>
+      <RouterLink to="/import" class="own-import el-button">导入资料</RouterLink>
     </section>
   </main>
   <aside class="side">
@@ -113,7 +159,8 @@ h1 {
 }
 
 .step {
-  flex: 1 1 200px;
+  /* 主列 620px 以上时三步排成一行 */
+  flex: 1 1 180px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -152,48 +199,44 @@ h1 {
   line-height: 1.7;
 }
 
-.import {
+/* 主按钮。加入必会清单时 cta 落在 AdoptEntry 的根元素上：按钮，或者“正在对照…”“去确认”那一行 */
+.cta.el-button {
   align-self: flex-start;
   height: 48px;
   padding: 0 24px;
   font-size: 16px;
 }
 
-.import kbd {
+.cta kbd {
   margin-left: 12px;
 }
 
-.ask {
+.own {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
   padding: 24px 28px;
   border: 1px solid var(--wg-border);
   border-radius: var(--wg-radius-panel);
 }
 
-.ask-intro {
+.own-intro {
+  flex: 1 1 320px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.ask-intro h2 {
+.own-intro h2 {
   font-size: 17px;
 }
 
-.ask-intro p,
+.own-intro p,
 .panel p {
   color: var(--wg-text-muted);
   font-size: 14px;
   line-height: 1.7;
-}
-
-.ask-box {
-  display: flex;
-  padding: 6px 6px 6px 14px;
-  border: 1px solid var(--wg-border);
-  border-radius: var(--wg-radius-card);
 }
 
 .panel {
@@ -207,14 +250,6 @@ h1 {
 
 .panel h2 {
   font-size: 16px;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
 }
 
 @media (max-width: 980px) {
