@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.wengu.TestcontainersConfiguration;
 import com.wengu.knowledge.dto.CoreProgress;
 import com.wengu.knowledge.dto.KnowledgePointType;
+import com.wengu.knowledge.dto.SkillBank;
 import com.wengu.knowledge.dto.SkillDetail;
 import com.wengu.knowledge.dto.SkillOverview;
 import com.wengu.knowledge.dto.SkillStatus;
@@ -31,6 +32,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -313,6 +315,59 @@ class SkillCoreProgressTest {
 
         assertThat(section(SKILL, TOPIC).items()).extracting(SkillDetail.Item::id).containsExactly(id);
         assertCore(core(SKILL), 0, coreCount, coreCount);
+    }
+
+    // ---- 题库页（#198，决策 065） ----
+
+    private static SkillBank.BankSkill bankSkill(SkillBank bank, String slug) {
+        return bank.tiers().stream().flatMap(group -> group.skills().stream())
+                .filter(skill -> skill.slug().equals(slug)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void 题库_全部技能按档位列出_不考虑的也在() {
+        service.ignore(userId, "mysql");
+
+        SkillBank bank = service.bank(userId);
+        List<String> expected = Arrays.stream(Tier.values())
+                .flatMap(tier -> skillService.graph().skills().stream().filter(s -> s.tier() == tier))
+                .map(s -> s.slug()).toList();
+        assertThat(bank.tiers()).extracting(SkillBank.TierGroup::tier).containsExactly(Tier.values());
+        assertThat(bank.tiers()).flatExtracting(SkillBank.TierGroup::skills).extracting(SkillBank.BankSkill::slug)
+                .containsExactlyElementsOf(expected);
+        assertThat(bankSkill(bank, "mysql").ignored()).isTrue();
+        assertThat(bankSkill(bank, "mysql").core()).isNotNull();
+        assertThat(bankSkill(bank, SKILL).ignored()).isFalse();
+        assertThat(bank.templateCount()).isEqualTo(skillService.graph().skills().stream()
+                .mapToInt(s -> skillService.templates(s.slug()).size()).sum());
+    }
+
+    @Test
+    void 题库_核心题和必会清单和技能页一样_深挖单独数_列出前几道主问() {
+        known(kp("对应主问", SKILL, TOPIC, MAIN));
+
+        SkillBank bank = service.bank(userId);
+        assertThat(bank.checklist()).isEqualTo(service.overview(userId).checklist());
+        SkillBank.BankSkill redis = bankSkill(bank, SKILL);
+        assertThat(redis.core()).isEqualTo(core(SKILL));
+        List<Template> templates = skillService.templates(SKILL);
+        assertThat(redis.deepCount()).isEqualTo(templates.stream().filter(t -> t.depth() == Depth.DEEP).count());
+        assertThat(redis.preview()).containsExactlyElementsOf(templates.stream()
+                .filter(t -> t.depth() == Depth.MAIN).limit(SkillProgressService.PREVIEW_SIZE).map(Template::title).toList());
+        assertThat(redis.preview()).hasSize(SkillProgressService.PREVIEW_SIZE);
+    }
+
+    @Test
+    void 题库_没有官方题的技能没有核心题和标题() {
+        SkillBank bank = service.bank(userId);
+        assertThat(bank.tiers()).flatExtracting(SkillBank.TierGroup::skills)
+                .filteredOn(skill -> skillService.templates(skill.slug()).isEmpty())
+                .isNotEmpty()
+                .allSatisfy(skill -> {
+                    assertThat(skill.core()).isNull();
+                    assertThat(skill.deepCount()).isZero();
+                    assertThat(skill.preview()).isEmpty();
+                });
     }
 
     @Test

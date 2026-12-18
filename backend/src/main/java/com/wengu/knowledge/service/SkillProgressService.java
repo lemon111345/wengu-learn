@@ -6,6 +6,7 @@ import com.wengu.common.result.ErrorCode;
 import com.wengu.common.time.StudyDay;
 import com.wengu.knowledge.dto.CoreProgress;
 import com.wengu.knowledge.dto.KnowledgePointType;
+import com.wengu.knowledge.dto.SkillBank;
 import com.wengu.knowledge.dto.SkillDetail;
 import com.wengu.knowledge.dto.SkillOverview;
 import com.wengu.knowledge.dto.SkillProgress;
@@ -15,6 +16,7 @@ import com.wengu.knowledge.mapper.KnowledgePointMapper;
 import com.wengu.knowledge.mapper.KpCodeMapper;
 import com.wengu.review.dto.CardProgress;
 import com.wengu.review.service.ReviewService;
+import com.wengu.skill.dto.Depth;
 import com.wengu.skill.dto.Skill;
 import com.wengu.skill.dto.SkillGraph;
 import com.wengu.skill.dto.Template;
@@ -42,7 +44,7 @@ import java.util.stream.Collectors;
 
 /**
  * 技能页的统计（#141，决策 049、059）：每个技能学到了什么程度，以及不考虑哪些技能。
- * 官方核心题学到哪了（#144，决策 061 第 7 节）和用户自己的题分开数。
+ * 官方核心题学到哪了（#144，决策 061 第 7 节）和用户自己的题分开数。题库页（#198）也在这里算，数法和技能页一样。
  * <p>
  * 和知识库列表一样，一次取出用户的全部知识点在内存里算：只有几百个，数量要全部算一遍，分着查反而更多次。
  */
@@ -54,6 +56,9 @@ public class SkillProgressService {
     private static final String OTHER_NAME = "其他";
 
     private static final String NO_TOPIC_NAME = "没分主题";
+
+    /** 题库页每个技能列出前几道主问 */
+    static final int PREVIEW_SIZE = 3;
 
     private final KnowledgePointMapper knowledgePointMapper;
     private final KpCodeMapper kpCodeMapper;
@@ -104,6 +109,32 @@ public class SkillProgressService {
                         .filter(skill -> ignored.contains(skill.slug()))
                         .map(skill -> skillRow(skill, bySkill, byTemplate))
                         .toList());
+    }
+
+    /**
+     * 题库页（#198，决策 065）：官方题按档位、技能列出来。必会清单和每个技能的核心题，数法和技能页一样。
+     */
+    public SkillBank bank(long userId) {
+        Map<String, Row> byTemplate = byTemplate(rows(userId));
+        Set<String> ignored = settingsService.ignoredSkills(userId);
+        List<Skill> skills = skillService.graph().skills();
+        List<SkillBank.TierGroup> tiers = Arrays.stream(Tier.values())
+                .map(tier -> new SkillBank.TierGroup(tier, skills.stream()
+                        .filter(skill -> skill.tier() == tier)
+                        .map(skill -> bankSkill(skill, ignored.contains(skill.slug()), byTemplate))
+                        .toList()))
+                .toList();
+        int templateCount = skills.stream().mapToInt(skill -> skillService.templates(skill.slug()).size()).sum();
+        return new SkillBank(skillService.graph().name(), templateCount, checklist(userId, ignored, byTemplate),
+                tiers);
+    }
+
+    private SkillBank.BankSkill bankSkill(Skill skill, boolean ignored, Map<String, Row> byTemplate) {
+        List<Template> templates = skillService.templates(skill.slug());
+        return new SkillBank.BankSkill(skill.slug(), skill.name(), skill.domain(), ignored,
+                core(skillService.coreTemplates(skill.slug()), byTemplate),
+                (int) templates.stream().filter(t -> t.depth() == Depth.DEEP).count(),
+                templates.stream().filter(t -> t.depth() == Depth.MAIN).limit(PREVIEW_SIZE).map(Template::title).toList());
     }
 
     /**

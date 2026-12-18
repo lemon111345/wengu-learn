@@ -2,6 +2,7 @@ package com.wengu.knowledge.controller;
 
 import com.wengu.common.context.CurrentUser;
 import com.wengu.common.result.Result;
+import com.wengu.knowledge.dto.SkillBank;
 import com.wengu.knowledge.dto.SkillDetail;
 import com.wengu.knowledge.dto.SkillMap;
 import com.wengu.knowledge.dto.SkillOverview;
@@ -41,6 +42,12 @@ public class SkillProgressController {
     @GetMapping("/map")
     public Result<SkillMap> map() {
         return Result.ok(skillMapService.map(currentUser.id()));
+    }
+
+    /** 题库页（#198）：官方题按档位、技能列出来，带必会清单。官方技能的 slug 不能是 bank。 */
+    @GetMapping("/bank")
+    public Result<SkillBank> bank() {
+        return Result.ok(skillProgressService.bank(currentUser.id()));
     }
 
     /** 技能详情，题目按主题分节。slug 也可以是 project、other；没有这个技能时 404。 */

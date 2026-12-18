@@ -51,9 +51,9 @@ final class SkillCatalogLoader {
     /**
      * 官方技能不能用的 slug：知识库筛选和修改技能时的特殊取值（决策 049 第 5 节）；
      * map 是技能图的接口 /api/skills/map，和技能详情 /api/skills/{slug} 同一层（决策 060）；
-     * updates 是“官方题有更新”的页面 /skills/updates（决策 064）
+     * updates 是“官方题有更新”的页面 /skills/updates（决策 064）；bank 是题库页的接口 /api/skills/bank（决策 065）
      */
-    static final Set<String> RESERVED = Set.of(SkillService.PROJECT, "other", "unclassified", "map", "updates");
+    static final Set<String> RESERVED = Set.of(SkillService.PROJECT, "other", "unclassified", "map", "updates", "bank");
 
     static final String OVERVIEW_NAME = "总览";
 
